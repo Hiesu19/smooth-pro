@@ -2018,6 +2018,7 @@ impl App {
             What::Calendar | What::Home => {
                 self.st.now = util::local_now();
                 self.st.day = self.st.today();
+                self.st.home_page = 0;
             }
             What::Quick(q) => {
                 if matches!(q, Quick::Main | Quick::Tray) {

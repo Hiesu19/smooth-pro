@@ -7,7 +7,7 @@
 Smooth Pro takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Smooth Pro 1.2.1** adds a Windows 10 compatibility preview. Use the same x64 MSI on Windows 10 version 1909 (build 18363) or newer and Windows 11.
+> **Smooth Pro 1.2.2** fixes overlapping dates in Home at high display scaling and centres alerts on compact Taskbars. The x64 MSI supports Windows 11 and Windows 10 version 1909 (build 18363) or newer in preview.
 > [Download the latest x64 MSI](https://github.com/100dayvibecoding/smooth-pro/releases/latest) · [Release notes](CHANGELOG.md)
 
 ## Smooth Pro / Smooth Pro (English first)
@@ -21,7 +21,7 @@ Smooth Pro is a community modification of [Smooth by fursonek](https://github.co
 
 ### Tiếng Việt
 
-**Smooth Pro 1.2.1** bổ sung hỗ trợ thử nghiệm cho **Windows 10 x64 từ phiên bản 1909 (build 18363)**. Windows 10 và 11 dùng chung bộ cài MSI x64. Bạn có thể dùng `winver` để xem build và chạy `smooth.exe --try` để trải nghiệm bên cạnh Taskbar gốc. Nếu màn hình không dùng được Live, Smooth Pro tự chuyển sang nền Wallpaper. [Tải MSI x64 mới nhất](https://github.com/100dayvibecoding/smooth-pro/releases/latest) · [Ghi chú cập nhật](CHANGELOG.md)
+**Smooth Pro 1.2.2** sửa lỗi chồng ngày trong lịch Home khi tăng tỉ lệ hiển thị và căn giữa thông báo trên Taskbar nhỏ. Windows 11 và **Windows 10 x64 từ phiên bản 1909 (build 18363, hỗ trợ thử nghiệm)** dùng chung bộ cài MSI. Bạn có thể dùng `winver` để xem build và chạy `smooth.exe --try` để trải nghiệm bên cạnh Taskbar gốc. Nếu màn hình không dùng được Live, Smooth Pro tự chuyển sang nền Wallpaper. [Tải MSI x64 mới nhất](https://github.com/100dayvibecoding/smooth-pro/releases/latest) · [Ghi chú cập nhật](CHANGELOG.md)
 
 Smooth Pro là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, appearance, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
 

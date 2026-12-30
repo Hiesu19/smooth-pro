@@ -242,6 +242,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    HomePage(usize),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -560,6 +561,7 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    pub home_page: usize,
     pub day: Date,
     pub month: bool,
     pub calendar_month: bool,
@@ -671,6 +673,7 @@ impl State {
             recent: vec![],
             timer: None,
             tab: Tab::Stash,
+            home_page: 0,
             day: Date::of(now),
             month: false,
             calendar_month: true,

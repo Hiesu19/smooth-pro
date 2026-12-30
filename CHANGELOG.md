@@ -1,20 +1,36 @@
 # Changes
 
-## 1.2.2 — Vertical taskbar (Left/Right) & Alt+Tab previews (byHiesu)
+## 1.2.2 — Vertical taskbar (Left/Right), Alt+Tab previews & Home calendar fixes (byHiesu)
 
 ### English
+
+**[Download Smooth Pro 1.2.2 byHiesu (x64 EXE)](https://github.com/Hiesu19/smooth-pro/releases/tag/v1.2.2-byHiesu)**
+
+Includes all upstream Smooth Pro 1.2.2 fixes from `100dayvibecoding/smooth-pro` alongside the `byHiesu` vertical taskbar and Alt+Tab preview improvements.
 
 - **Left and Right taskbar positioning.** Place the taskbar on the Left or Right screen edge (`Edge::Left`, `Edge::Right`) with panels opening beside the vertical bar and horizontal pop-outs for transient alerts (`Toast`, `Volume`, `Code`, and `Screenshot` with fly animation, hover preview, and drag-and-drop).
 - **Vertical widgets, clock and tray.** Stack widgets, active/open app edge indicators, and System Tray items cleanly inside the vertical column. The vertical clock drops the year automatically (`DD/MM` or `MM/DD`), and the vertical Music widget shows a top-to-bottom playback progress bar along its outer edge.
 - **Independent vertical width & drag resize.** Configure vertical bar width independently from horizontal height (`48–120 px`, default `56 px`) via Settings → Taskbar or drag the inner edge like Windows 10 (`Esc` to cancel).
 - **Minimized window previews in Alt+Tab.** Show live DWM cached thumbnails for minimized windows in the `Alt+Tab` switcher and taskbar hover previews, keeping the app icon as fallback and preserving Presentation mode privacy.
+- **Home calendar.** Open a month to see each week on its own row. When space is tight, scroll below the fixed header to reach every date and the full event field. This works in both floating and expanded Home panels.
+- **Long lists.** When Home scrolls as a whole, use the arrows beside the tabs to page through the clipboard, tasks and notifications. The calendar stays within easy reach.
+- **Keyboard and typing.** Tab and Shift+Tab move in both directions from the event field. Home keeps the active input in view when the music player appears or disappears.
+- **Taskbar alerts.** Notifications and screenshot previews centre their text at the selected row height. A narrow notification leaves room for its dismiss button.
 
 ### Tiếng Việt
+
+**[Tải Smooth Pro 1.2.2 byHiesu (x64 EXE)](https://github.com/Hiesu19/smooth-pro/releases/tag/v1.2.2-byHiesu)**
+
+Gộp đầy đủ các bản sửa lỗi Smooth Pro 1.2.2 từ repo gốc `100dayvibecoding/smooth-pro` cùng các nâng cấp taskbar dọc và xem trước Alt+Tab của `byHiesu`.
 
 - **Taskbar dọc cạnh Trái/Phải.** Hỗ trợ đặt thanh taskbar ở cạnh trái hoặc cạnh phải màn hình (`Edge::Left`, `Edge::Right`), panel luôn mở nổi bên cạnh thanh và các thông báo tạm (`Toast`, `Volume`, `Code`, và `Screenshot` giữ nguyên hiệu ứng bay, hover xem trước và kéo-thả) bật nổi ngang sát thanh.
 - **Widget dọc, đồng hồ và System Tray.** Các widget, vạch active/mở sát mép ngoài và cụm System Tray xếp dọc gọn gàng. Đồng hồ dọc tự bỏ năm (`DD/MM` hoặc `MM/DD`), còn ô phát nhạc dọc có thêm thanh thời lượng chạy từ trên xuống sát mép ngoài.
 - **Độ rộng dọc độc lập & kéo giãn kiểu Windows 10.** Tách riêng thanh trượt độ rộng thanh dọc (`48–120 px`, mặc định `56 px`) trong Cài đặt → Taskbar và hỗ trợ kéo trực tiếp cạnh trong (`Esc` để hủy).
 - **Xem trước cửa sổ thu nhỏ trong Alt+Tab.** Hiển thị ảnh đệm DWM cho các cửa sổ đang thu nhỏ trong `Alt+Tab` và preview khi rê chuột trên taskbar (giữ icon làm fallback và vẫn ẩn ảnh khi bật chế độ trình chiếu).
+- **Lịch Home.** Khi mở cả tháng, mỗi tuần có một hàng riêng. Nếu thiếu chỗ, bạn có thể cuộn bên dưới tiêu đề để chọn ngày và nhập sự kiện. Cách này áp dụng cho cả Home nổi và Home mở rộng từ Taskbar.
+- **Danh sách dài.** Khi toàn bộ nội dung Home cuộn cùng nhau, dùng mũi tên cạnh các tab để chuyển trang trong Khay tạm, Việc cần làm và Thông báo. Bạn vẫn có thể đến lịch sau vài thao tác cuộn.
+- **Bàn phím và nhập liệu.** Dùng Tab và Shift+Tab để đi tới hoặc quay lại từ ô nhập sự kiện. Home giữ ô đang nhập trong tầm nhìn khi trình phát nhạc xuất hiện hoặc ẩn đi.
+- **Thông báo Taskbar.** Chữ trong thông báo và bản xem trước ảnh chụp màn hình được căn giữa theo chiều cao Taskbar. Thông báo hẹp vẫn chừa chỗ cho nút đóng.
 
 ## 1.2.1 — Windows 10 compatibility preview
 

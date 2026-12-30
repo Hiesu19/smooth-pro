@@ -572,7 +572,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                     });
                     if let Some((a, h)) = out.body {
                         p.clip(a);
-                        p.inner(rect(a.x, a.y, a.w, h), |p| views::body(&mut Ui::new(p, &st, ctx), &what));
+                        p.inner(rect(a.x, a.y, a.w, h), |p| views::body(&mut Ui::new(p, &st, ctx), &what, out.scroll_panel));
                         p.unclip();
                     }
                 })?;
@@ -683,7 +683,7 @@ fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, expanded: bool
             p.clip(r);
             p.inner(rect(r.x, r.y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
-                views::body(&mut ui, w);
+                views::body(&mut ui, w, out.scroll_panel);
                 let o = ui.out;
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
