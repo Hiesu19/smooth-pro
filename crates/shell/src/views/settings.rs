@@ -606,6 +606,11 @@ fn rows(l: &mut List, p: Page) {
                     tr("On the bar of each screen"),
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
+                l.pick(
+                    tr("Secondary screens"),
+                    tr("Show Home, widgets and system tray only on the primary screen"),
+                    picks!(cfg.bar.secondary_apps_only, bar.secondary_apps_only; tr("Full taskbar") => false, tr("Start + apps") => true),
+                );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(

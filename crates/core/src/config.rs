@@ -280,6 +280,8 @@ pub struct Bar {
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
+    /// On secondary screens, show only Start and apps (hide Home, widgets, tray and status).
+    pub secondary_apps_only: bool,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
     pub hide: Hide,
@@ -1148,6 +1150,7 @@ impl Default for Bar {
             hidden_widgets: vec![],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
+            secondary_apps_only: false,
             floating_panels: false,
             hide: Hide::Never,
             reserve_space: true,
@@ -1960,5 +1963,14 @@ mod tests {
         assert_eq!(bar.vertical_width(), 50.0);
         assert_eq!(bar.thickness(Edge::Left), 50.0);
         assert_eq!(bar.thickness(Edge::Bottom), bar.height());
+    }
+
+    #[test]
+    fn secondary_apps_only_round_trips() {
+        assert!(!Config::default().bar.secondary_apps_only);
+        let parsed = Config::parse("[bar]\nsecondary_apps_only = true");
+        assert!(parsed.bar.secondary_apps_only);
+        let round_trip = Config::parse(&toml::to_string_pretty(&parsed).unwrap());
+        assert!(round_trip.bar.secondary_apps_only);
     }
 }

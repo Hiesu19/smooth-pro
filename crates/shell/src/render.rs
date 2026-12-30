@@ -109,6 +109,14 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("media") {
             st.cfg.bar.toggle_widget(Island::Media);
         }
+        if has("secondary") {
+            st.cfg.bar.all_screens = true;
+            st.cfg.bar.secondary_apps_only = true;
+            if let Some(d) = st.displays.first_mut() {
+                d.screen.primary = false;
+            }
+            st.main = 99;
+        }
         if let Some(style) = val("ai") {
             st.cfg.ai.layout = match style {
                 "rings" => LimitLayout::Rings,
@@ -768,7 +776,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                     }
                     view(p, st, ctx, &what, r, false);
                 }
-                if vertical && st.transient_pill().is_some() {
+                if vertical && !st.apps_only_on(ctx.monitor) && st.transient_pill().is_some() {
                     let fallback = rect(0.0, ctx.h / 2.0, 0.0, 0.0);
                     let anchor = all.iter().find(|(i, _)| *i == Island::Pill).map_or(fallback, |(_, r)| *r);
                     let size = views::bar::alert_size(st, sh, ctx);

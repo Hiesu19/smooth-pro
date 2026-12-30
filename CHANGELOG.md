@@ -9,6 +9,7 @@
 Includes all upstream Smooth Pro 1.2.2 fixes from `100dayvibecoding/smooth-pro` alongside the `byHiesu` vertical taskbar and Alt+Tab preview improvements.
 
 - **Left and Right taskbar positioning.** Place the taskbar on the Left or Right screen edge (`Edge::Left`, `Edge::Right`) with panels opening beside the vertical bar and horizontal pop-outs for transient alerts (`Toast`, `Volume`, `Code`, and `Screenshot` with fly animation, hover preview, and drag-and-drop).
+- **Secondary screens (Start + apps only).** Choose **Full taskbar** or **Start + apps** for secondary monitors under **Settings → Taskbar** or **Screens and rules**, keeping Home, widgets, system tray and alerts only on the primary display.
 - **Vertical widgets, clock and tray.** Stack widgets, active/open app edge indicators, and System Tray items cleanly inside the vertical column. The vertical clock drops the year automatically (`DD/MM` or `MM/DD`), and the vertical Music widget shows a top-to-bottom playback progress bar along its outer edge.
 - **Independent vertical width & drag resize.** Configure vertical bar width independently from horizontal height (`48–120 px`, default `56 px`) via Settings → Taskbar or drag the inner edge like Windows 10 (`Esc` to cancel).
 - **Minimized window previews in Alt+Tab.** Show live DWM cached thumbnails for minimized windows in the `Alt+Tab` switcher and taskbar hover previews, keeping the app icon as fallback and preserving Presentation mode privacy.
@@ -24,6 +25,7 @@ Includes all upstream Smooth Pro 1.2.2 fixes from `100dayvibecoding/smooth-pro` 
 Gộp đầy đủ các bản sửa lỗi Smooth Pro 1.2.2 từ repo gốc `100dayvibecoding/smooth-pro` cùng các nâng cấp taskbar dọc và xem trước Alt+Tab của `byHiesu`.
 
 - **Taskbar dọc cạnh Trái/Phải.** Hỗ trợ đặt thanh taskbar ở cạnh trái hoặc cạnh phải màn hình (`Edge::Left`, `Edge::Right`), panel luôn mở nổi bên cạnh thanh và các thông báo tạm (`Toast`, `Volume`, `Code`, và `Screenshot` giữ nguyên hiệu ứng bay, hover xem trước và kéo-thả) bật nổi ngang sát thanh.
+- **Màn hình phụ chỉ hiện Start + App.** Thêm tùy chọn **Đầy đủ** hoặc **Start + app** cho màn hình phụ trong **Cài đặt → Taskbar** hoặc **Màn hình và quy tắc**, giữ Home, widget, khay hệ thống và thông báo chỉ trên màn hình chính.
 - **Widget dọc, đồng hồ và System Tray.** Các widget, vạch active/mở sát mép ngoài và cụm System Tray xếp dọc gọn gàng. Đồng hồ dọc tự bỏ năm (`DD/MM` hoặc `MM/DD`), còn ô phát nhạc dọc có thêm thanh thời lượng chạy từ trên xuống sát mép ngoài.
 - **Độ rộng dọc độc lập & kéo giãn kiểu Windows 10.** Tách riêng thanh trượt độ rộng thanh dọc (`48–120 px`, mặc định `56 px`) trong Cài đặt → Taskbar và hỗ trợ kéo trực tiếp cạnh trong (`Esc` để hủy).
 - **Xem trước cửa sổ thu nhỏ trong Alt+Tab.** Hiển thị ảnh đệm DWM cho các cửa sổ đang thu nhỏ trong `Alt+Tab` và preview khi rê chuột trên taskbar (giữ icon làm fallback và vẫn ẩn ảnh khi bật chế độ trình chiếu).

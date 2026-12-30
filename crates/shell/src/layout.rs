@@ -19,7 +19,8 @@ pub fn strip(st: &State, ctx: Ctx) -> f32 {
         st.cfg.bar.vertical_width() + margin + 4.0 + second
     } else {
         let second = if ctx.wrapped == 0 { 0.0 } else { st.cfg.bar.height() + st.gap(ctx.monitor) };
-        st.cfg.bar.home_height() + margin + 4.0 + second
+        let base = if st.apps_only_on(ctx.monitor) { st.cfg.bar.height() } else { st.cfg.bar.home_height() };
+        base + margin + 4.0 + second
     }
 }
 
@@ -101,21 +102,25 @@ fn place_islands(st: &State, bar: &Bar, sh: &Shared, ctx: &mut Ctx, grown: Optio
     let vertical = edge.vertical();
     let pinned = st.tray_right(ctx.monitor);
     let alignment = st.alignment(ctx.monitor);
-    let mut order = bar.arranged_on(pinned, st.display(ctx.monitor));
-    order.retain(|&i| st.widget_ready(ctx.monitor, i));
-    if !st.home_in_row() {
-        order.retain(|i| *i != Island::Pill);
+    let apps_only = st.apps_only_on(ctx.monitor);
+    let home_in_row = !apps_only && st.home_in_row();
+    let mut order = if apps_only { vec![Island::Apps] } else { bar.arranged_on(pinned, st.display(ctx.monitor)) };
+    if !apps_only {
+        order.retain(|&i| st.widget_ready(ctx.monitor, i));
+        if !home_in_row {
+            order.retain(|i| *i != Island::Pill);
+        }
     }
     let g = &bar.geometry;
     bar.sort_by_anchor(&mut order, alignment, pinned);
     let gap = st.gap(ctx.monitor);
     let main_span = if vertical { ctx.h } else { ctx.w };
     let cross_span = if vertical { ctx.w } else { ctx.h };
-    let thick = bar.home_thickness(edge);
+    let thick = if !vertical && apps_only { bar.height() } else { bar.home_thickness(edge) };
     let limit = (main_span * g.width as f32 / 100.0).max(if vertical { 360.0 } else { 540.0 }).min(main_span);
     let margin = MARGIN + (main_span - limit) / 2.0;
     let priority = |i: &Island| g.priority.get(i).copied().unwrap_or_default();
-    let pivot = if st.home_in_row() { Island::Pill } else { Island::Apps };
+    let pivot = if home_in_row { Island::Pill } else { Island::Apps };
     let mid = order.iter().position(|i| *i == pivot).unwrap_or(0);
     ctx.extra = 0;
     for &i in order.iter().filter(|i| !i.fixed() && !i.system() && priority(i) == Priority::Overflow) {
@@ -184,7 +189,7 @@ fn place_islands(st: &State, bar: &Bar, sh: &Shared, ctx: &mut Ctx, grown: Optio
     let gaps = items.len().saturating_sub(1).max(1) as f32;
     // On a very narrow screen reduce spacing only after all optional widgets have given way.
     let room = main_span - 2.0 * margin - rest;
-    let minimum = if st.home_in_row() { thick } else { 0.0 };
+    let minimum = if home_in_row { thick } else { 0.0 };
     let gap = gap.min(((room - minimum) / gaps).floor().max(0.0));
     let available = room - gap * gaps;
     if let Some(pill) = items.iter_mut().find(|i| i.kind == Island::Pill) {
@@ -277,7 +282,7 @@ pub fn rail(st: &State, ctx: Ctx, places: &[(Island, Rect)]) -> (Rect, Vec<f32>)
         return (rect(x, y, w, h), lines);
     }
     let (x, w) = if g.stretch || edge_to_edge { (0.0, ctx.w) } else { (first.x, last.right() - first.x) };
-    let h = if edge_to_edge { st.cfg.bar.home_height() + 4.0 } else { st.cfg.bar.height() };
+    let h = if edge_to_edge { (if st.apps_only_on(ctx.monitor) { st.cfg.bar.height() } else { st.cfg.bar.home_height() }) + 4.0 } else { st.cfg.bar.height() };
     let y = if edge == Edge::Top { margin } else { ctx.h - margin - h };
     let lines = if g.shape == smooth_core::config::BarShape::Divided { places.windows(2).map(|p| (p[0].1.right() + p[1].1.x) / 2.0).collect() } else { vec![] };
     (rect(x, y, w, h), lines)
@@ -796,6 +801,43 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
+        }
+    }
+
+    #[test]
+    fn secondary_apps_only_keeps_only_start_and_apps_on_secondary_screens() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let mk = |id, primary| smooth_platform::util::Monitor { id, name: format!("Screen {id}"), x: 0, y: 0, w: 1920, h: 1080, scale: 1.0, primary };
+        st.displays = vec![crate::context::DisplayInfo::new(mk(1, true)), crate::context::DisplayInfo::new(mk(2, false))];
+        st.main = 1;
+        st.cfg.bar.all_screens = true;
+        st.cfg.bar.secondary_apps_only = true;
+        st.cfg.bar.geometry.height = 38;
+        st.cfg.bar.geometry.shape = smooth_core::config::BarShape::Islands;
+        st.cfg.bar.order = vec![Island::Pill, Island::Apps, Island::Cpu, Island::Memory, Island::Network, Island::Status];
+        st.tasks = (0..5).map(|i| smooth_core::tasks::Task { id: i.to_string(), windows: vec![i], pinned: false }).collect();
+        for &edge in Edge::ALL {
+            st.cfg.bar.edge = edge;
+            ctx.monitor = 1;
+            let main_row = islands(&st, &sh, &mut ctx, None);
+            assert!(main_row.iter().any(|(i, _)| *i == Island::Pill));
+            assert!(main_row.iter().any(|(i, _)| *i == Island::Apps));
+            assert!(main_row.iter().any(|(i, _)| *i == Island::Status));
+            let main_strip = strip(&st, ctx);
+
+            ctx.monitor = 2;
+            let sec_row = islands(&st, &sh, &mut ctx, None);
+            assert_eq!(sec_row.iter().map(|(i, _)| *i).collect::<Vec<_>>(), [Island::Apps]);
+            assert_eq!(ctx.extra, 0);
+            assert_eq!(ctx.wrapped, 0);
+            let sec_strip = strip(&st, ctx);
+            if edge.horizontal() {
+                assert!(sec_strip < main_strip, "{edge:?}: {sec_strip} vs {main_strip}");
+                assert_eq!(sec_strip, st.cfg.bar.height() + st.margin(2) + 4.0);
+                assert_eq!(crate::overlay::grows_from(&st, 1, &crate::state::What::Start), Some(Island::Pill));
+            }
+            assert_eq!(crate::overlay::grows_from(&st, 2, &crate::state::What::Start), None);
         }
     }
 }

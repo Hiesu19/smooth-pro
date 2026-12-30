@@ -49,6 +49,7 @@ pub struct Cargo {
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, monitor: isize, w: &What) -> Option<Island> {
     if st.edge(monitor).vertical()
+        || st.apps_only_on(monitor)
         || st.cfg.bar.geometry.shape != smooth_core::config::BarShape::Islands
         || st.cfg.bar.floating_panels
         || st.cfg.bar.geometry.wrap_widgets
@@ -415,8 +416,9 @@ impl Overlay {
             layout::drag_preview(st, &sh, self.ctx, d, &mut places);
         }
         // Short alerts float above the row (horizontal) or as a dedicated horizontal pop-out (vertical).
-        let want_alert = vertical && st.transient_pill().is_some() && panel.is_none() && menu.is_none() && self.side != Side::Gone && self.side != Side::Panel;
-        if !vertical && st.home_popup() && panel.is_none() && menu.is_none() && !places.iter().any(|p| p.0 == Island::Pill) {
+        let apps_only = st.apps_only_on(self.m.id);
+        let want_alert = !apps_only && vertical && st.transient_pill().is_some() && panel.is_none() && menu.is_none() && self.side != Side::Gone && self.side != Side::Panel;
+        if !apps_only && !vertical && st.home_popup() && panel.is_none() && menu.is_none() && !places.iter().any(|p| p.0 == Island::Pill) {
             let size = views::bar::size(st, &sh, self.ctx, Island::Pill);
             let fallback = rect(self.ctx.w / 2.0, 0.0, 0.0, 0.0);
             let anchor = if st.cfg.bar.home_tile.transient == smooth_core::config::Popups::Tray { places.iter().find(|p| p.0 == Island::Status).map_or(fallback, |p| p.1) } else { fallback };
@@ -763,7 +765,7 @@ impl Overlay {
         Some(f(&cx, surface))
     }
     pub fn desktop_corner(&self, st: &State) -> Option<Rect> {
-        if !st.cfg.tray.show_desktop || self.side != Side::Here || self.kept_off {
+        if !st.cfg.tray.show_desktop || self.side != Side::Here || self.kept_off || st.apps_only_on(self.m.id) {
             return None;
         }
         let strip = layout::strip(st, self.ctx);

@@ -629,13 +629,15 @@ pub(crate) fn more(st: &State, ctx: Ctx) -> Vec<(String, Act)> {
     for t in st.tasks_on(ctx.monitor).into_iter().skip(ctx.apps) {
         entries.push((st.app_name(&t.id), Act::App(t.id)));
     }
-    let pinned = st.tray_right(ctx.monitor);
-    let mut order = st.cfg.bar.arranged_on(pinned, st.display(ctx.monitor));
-    st.cfg.bar.sort_by_anchor(&mut order, st.alignment(ctx.monitor), pinned);
-    for &i in order.iter().chain(Island::ALL.iter().filter(|i| !order.contains(i))) {
-        if ctx.extra & (1 << i as u32) != 0 {
-            let panel = if i == Island::Bluetooth { What::Quick(Quick::Bluetooth) } else { What::Widget(i) };
-            entries.push((super::settings::row_tile(&st.cfg.bar, i).1.to_owned(), Act::Open(panel)));
+    if !st.apps_only_on(ctx.monitor) {
+        let pinned = st.tray_right(ctx.monitor);
+        let mut order = st.cfg.bar.arranged_on(pinned, st.display(ctx.monitor));
+        st.cfg.bar.sort_by_anchor(&mut order, st.alignment(ctx.monitor), pinned);
+        for &i in order.iter().chain(Island::ALL.iter().filter(|i| !order.contains(i))) {
+            if ctx.extra & (1 << i as u32) != 0 {
+                let panel = if i == Island::Bluetooth { What::Quick(Quick::Bluetooth) } else { What::Widget(i) };
+                entries.push((super::settings::row_tile(&st.cfg.bar, i).1.to_owned(), Act::Open(panel)));
+            }
         }
     }
     if !q.is_empty() {

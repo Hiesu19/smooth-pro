@@ -61,6 +61,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
         (Bar, "Hide by itself", "auto hide tự ẩn"),
         (Bar, "Keep space for the bar", "giữ chỗ cho taskbar cửa sổ phóng to reserve space maximized"),
         (Bar, "On every screen", "monitor màn hình"),
+        (Bar, "Secondary screens", "màn hình phụ chỉ start app secondary monitor multi display primary phụ đầy đủ"),
         (Apps, "Chrome", "google gộp tách profile cửa sổ group windows trình duyệt"),
         (Apps, "Edge", "gộp tách profile cửa sổ"),
         (Apps, "Brave", "gộp tách profile cửa sổ"),
@@ -156,6 +157,8 @@ fn common_queries_reach_their_controls() {
         ("căn giữa", "Taskbar alignment"),
         ("độ rộng thanh", "Bar width"),
         ("vertical width", "Bar width"),
+        ("màn hình phụ", "Secondary screens"),
+        ("secondary screens", "Secondary screens"),
     ] {
         assert_eq!(results(q)[0].1, expected);
     }

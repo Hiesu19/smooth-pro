@@ -80,6 +80,15 @@ impl State {
     pub fn shows_on(&self, id: isize, i: Island) -> bool {
         self.cfg.bar.shows_on(i, self.display(id))
     }
+    pub fn is_secondary(&self, monitor: isize) -> bool {
+        if let Some(d) = self.displays.iter().find(|m| m.screen.id == monitor) {
+            return !d.screen.primary;
+        }
+        self.main != 0 && monitor != self.main
+    }
+    pub fn apps_only_on(&self, monitor: isize) -> bool {
+        self.cfg.bar.all_screens && self.cfg.bar.secondary_apps_only && self.is_secondary(monitor)
+    }
     pub fn on_battery(&self) -> bool {
         self.battery.as_ref().is_some_and(|b| !b.plugged)
     }

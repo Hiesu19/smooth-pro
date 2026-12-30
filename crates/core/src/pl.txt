@@ -1081,3 +1081,7 @@ Move up = Przesuń w górę
 Move down = Przesuń w dół
 Second column for widgets = Druga kolumna widżetów
 Move widgets to a second column when space runs out = Przenieś widżety do drugiej kolumny, gdy brakuje miejsca
+Secondary screens = Dodatkowe ekrany
+Show Home, widgets and system tray only on the primary screen = Pokazuj Home, widżety i zasobnik tylko na głównym ekranie
+Full taskbar = Pełny pasek
+Secondary screens show only Start and apps. Switch back to Full taskbar above to customize widgets here. = Dodatkowe ekrany pokazują tylko Start i aplikacje. Przełącz powyżej na Pełny pasek, aby dostosować tu widżety.

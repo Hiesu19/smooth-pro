@@ -105,6 +105,14 @@ fn screens(l: &mut List) {
     let st = l.ui.st;
     l.section(tr("Screens"));
     l.toggle(tr("On every screen"), "", st.cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
+    if st.cfg.bar.all_screens {
+        let mode = |v| Rc::new(move |c: &mut Config| c.bar.secondary_apps_only = v) as Change;
+        l.pick(
+            tr("Secondary screens"),
+            tr("Show Home, widgets and system tray only on the primary screen"),
+            &[(tr("Full taskbar"), !st.cfg.bar.secondary_apps_only, mode(false)), (tr("Start + apps"), st.cfg.bar.secondary_apps_only, mode(true))],
+        );
+    }
     let displays = &st.displays;
     let selected = st.editor.display.unwrap_or(l.ui.ctx.monitor);
     let Some(target) = displays.iter().find(|m| m.screen.id == selected).or_else(|| displays.first()) else {
@@ -198,6 +206,10 @@ fn screens(l: &mut List) {
         "",
         &[(tr("Auto"), cfg.local_apps.is_none(), apps(None)), (tr("All"), cfg.local_apps == Some(false), apps(Some(false))), (tr("Only its own"), cfg.local_apps == Some(true), apps(Some(true)))],
     );
+    if st.apps_only_on(id) {
+        l.note(tr("Secondary screens show only Start and apps. Switch back to Full taskbar above to customize widgets here."));
+        return;
+    }
     let tray = |v| change(Rc::new(move |d| d.tray_right = v));
     l.pick(
         tr("System tray"),

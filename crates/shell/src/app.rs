@@ -1812,7 +1812,7 @@ impl App {
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: self.st.cfg.bar.home_tile.popups_enabled() && (pointed || shot || self.news(full)),
+                news: !self.st.apps_only_on(id) && self.st.cfg.bar.home_tile.popups_enabled() && (pointed || shot || self.news(full)),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1927,10 +1927,16 @@ impl App {
         self.close_menu();
         self.cancel(Tick::Unhover);
         // A screen that has just lost its bar cannot show anything.
-        let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
+        let mut monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
             None => self.here(),
         });
+        if self.st.apps_only_on(monitor)
+            && matches!(what, What::Overflow | What::Calendar | What::Keyboard | What::Weather | What::Quick(_) | What::Shot | What::Code)
+            && self.screen(self.st.main).is_some()
+        {
+            monitor = self.st.main;
+        }
         let island = match &what {
             What::ResourceDetail(_) => Island::Memory,
             What::Widget(Island::Ai) if self.st.cfg.bar.resource_cluster => Island::Memory,
@@ -1945,7 +1951,7 @@ impl App {
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !matches!(what, What::Overflow | What::Calendar | What::Keyboard) && (crate::overlay::grows_from(&self.st, monitor, &what).is_some() || crate::overlay::panel_owner(&what).is_none()) {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+                return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.island(Island::Apps));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = match &what {
@@ -1953,7 +1959,7 @@ impl App {
                 What::Home if island == Island::Apps => &What::Start,
                 _ => &what,
             };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Status))).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Status))).or_else(|| s.surface(Slot::Bar(Island::Pill))).or_else(|| s.surface(Slot::Bar(Island::Apps)))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -2748,7 +2754,7 @@ impl App {
             if keys(&was) != keys(&now) {
                 self.take_keys();
             }
-            if was.bar.reserve_space != now.bar.reserve_space || was.bar.hide != now.bar.hide {
+            if was.bar.reserve_space != now.bar.reserve_space || was.bar.hide != now.bar.hide || was.bar.secondary_apps_only != now.bar.secondary_apps_only {
                 self.reserve();
                 self.look_around();
             }
