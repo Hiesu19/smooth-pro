@@ -57,6 +57,12 @@ pub enum Grab {
     },
     /// A window hanging on the pointer by its picture.
     Window,
+    /// Resizing a vertical taskbar by dragging its inner edge.
+    ResizeBar {
+        monitor: isize,
+        edge: smooth_core::config::Edge,
+        start_width: u8,
+    },
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -107,8 +113,9 @@ impl App {
         if self.screens[n].side == Side::Here || self.waiting(Tick::Reveal) || self.covered.contains(&self.screens[n].m.id) {
             return;
         }
-        let x = self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0;
-        self.screens[n].touched(&self.st, self.motion, x);
+        let s = &self.screens[n];
+        let pos = if self.st.edge(s.m.id).vertical() { s.point(0, self.last.1 - s.m.y).1 } else { s.point(self.last.0 - s.m.x, 0).0 };
+        self.screens[n].touched(&self.st, self.motion, pos);
         self.after(Tick::Reveal, 30);
     }
     fn moved(&mut self, h: isize, x: i32, y: i32) {
@@ -168,7 +175,7 @@ impl App {
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
                         self.grab = Grab::App { id: key, win: h, initial: self.st.order.clone(), from_menu: false };
-                        self.drag_app(n, x);
+                        self.drag_app(n, x, y);
                     }
                     (Slot::Sheet, None) if far > APP_DRAG => {
                         let place = *place;
@@ -182,10 +189,12 @@ impl App {
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && self.pressed_tile() == Some(h) => {
                         let (slot, place) = (*slot, *place);
                         let screen = &self.screens[n];
+                        let vertical = self.st.edge(screen.m.id).vertical();
                         let second = screen.ctx.second_row(*i);
                         let row = screen.bar.iter().filter(|(kind, _)| screen.ctx.second_row(*kind) == second && (*kind != Island::Pill || self.st.home_in_row())).map(|(kind, s)| (*kind, s.rect));
-                        let Some(mut drag) = IslandDrag::new(*i, row, *px, self.st.tray_right(self.screens[n].m.id)) else { return };
-                        drag.move_pointer(x);
+                        let press = if vertical { *py } else { *px };
+                        let Some(mut drag) = IslandDrag::new(*i, row, press, self.st.tray_right(screen.m.id), vertical) else { return };
+                        drag.move_pointer(if vertical { y } else { x });
                         self.st.arranging = None;
                         self.shown.held = Some((screen.m.id, drag));
                         self.hide_tip();
@@ -224,10 +233,10 @@ impl App {
             Grab::Tray { .. } => self.drag_tray(n, x, y),
             Grab::App { from_menu: true, .. } => {
                 if self.screens[n].island(Island::Apps).is_some_and(|r| r.contains(x, y)) {
-                    self.drag_app(n, x);
+                    self.drag_app(n, x, y);
                 }
             }
-            Grab::App { .. } => self.drag_app(n, x),
+            Grab::App { .. } => self.drag_app(n, x, y),
             Grab::Row(item, _) => self.drag_row(n, *item, x, y),
             Grab::Start(g) => {
                 if !g.touch {
@@ -240,8 +249,28 @@ impl App {
                     return self.let_go();
                 }
                 if let Some((_, drag)) = self.shown.held.as_mut() {
-                    drag.move_pointer(x);
+                    drag.move_pointer(if drag.vertical() { y } else { x });
                     self.dirty |= topic::VIEW;
+                }
+            }
+            Grab::ResizeBar { monitor, edge, start_width } => {
+                let (m_id, edge, restore) = (*monitor, *edge, *start_width);
+                if util::pressed(VK_ESCAPE) {
+                    self.set(|c| c.bar.geometry.vertical_width = restore);
+                    self.st.editor.sliding = false;
+                    win::capture(None);
+                    win::set_cursor(win::Cursor::Arrow);
+                    self.grab = Grab::None;
+                    self.dirty |= topic::VIEW;
+                    return;
+                }
+                if let Some(screen) = self.screen(m_id) {
+                    let margin = self.st.margin(m_id);
+                    let raw = if edge == smooth_core::config::Edge::Left { x - margin } else { screen.ctx.w - margin - x };
+                    let width = raw.round().clamp(48.0, 120.0) as u8;
+                    if self.st.cfg.bar.geometry.vertical_width != width {
+                        self.set(|c| c.bar.geometry.vertical_width = width);
+                    }
                 }
             }
             Grab::Window | Grab::Desktop => {}
@@ -383,9 +412,15 @@ impl App {
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let vertical = self.st.edge(self.screens[n].m.id).vertical();
+        let axis_pos = at.map(|(x, y)| if vertical { y } else { x });
         if hit == self.hover {
-            if let (true, Some((x, _))) = (over_apps, at) {
-                self.screens[n].lens_to(x);
+            if let (true, Some(pos)) = (over_apps, axis_pos) {
+                self.screens[n].lens_to(&self.st, pos);
+            }
+            if hit.is_none() {
+                let resize = at.is_some_and(|(x, y)| self.screens[n].resize_edge(&self.st).is_some_and(|r| r.contains(x, y)));
+                win::set_cursor(if resize { win::Cursor::SizeWE } else { win::Cursor::Arrow });
             }
             return;
         }
@@ -398,7 +433,7 @@ impl App {
                     self.screens[k].lift(&self.st, i, false, self.motion);
                 }
                 if slot == Slot::Bar(Island::Apps) {
-                    self.screens[k].magnify(None, self.motion);
+                    self.screens[k].magnify(&self.st, None, self.motion);
                 }
             }
         }
@@ -408,11 +443,18 @@ impl App {
                 self.screens[n].lift(&self.st, i, true, self.motion);
             }
             if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
-                self.screens[n].magnify(at.map(|a| a.0), self.motion);
+                self.screens[n].magnify(&self.st, axis_pos, self.motion);
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
-        win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
+        let resize = hit.is_none() && at.is_some_and(|(x, y)| self.screens[n].resize_edge(&self.st).is_some_and(|r| r.contains(x, y)));
+        win::set_cursor(if spot.as_ref().is_some_and(|s| s.role == Role::Field) {
+            win::Cursor::Text
+        } else if resize {
+            win::Cursor::SizeWE
+        } else {
+            win::Cursor::Arrow
+        });
         // Pointing chooses in the switcher only after the cursor has moved.
         if self.panel() == Some(&What::Switcher) && self.switch_cursor.is_none() {
             let hovered = spot.as_ref().filter(|_| matches!(hit, Some((_, Slot::Sheet, _)))).and_then(|s| window_target(&s.act));
@@ -502,7 +544,7 @@ impl App {
 
     fn press(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
-        if matches!(self.grab, Grab::Window | Grab::Island | Grab::Row(..) | Grab::Start(_)) {
+        if matches!(self.grab, Grab::Window | Grab::Island | Grab::Row(..) | Grab::Start(_) | Grab::ResizeBar { .. }) {
             // Any other button means "never mind".
             win::capture(None);
             return self.let_go();
@@ -525,6 +567,17 @@ impl App {
             } else if button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
             }
+            return;
+        }
+        if hit.is_none() && button == Button::Left && self.screens[n].resize_edge(&self.st).is_some_and(|r| r.contains(x, y)) {
+            let monitor = self.screens[n].m.id;
+            let edge = self.st.edge(monitor);
+            let start_width = self.st.cfg.bar.geometry.vertical_width;
+            self.st.editor.sliding = true;
+            util::pressed(VK_ESCAPE);
+            win::capture(Some(h));
+            win::set_cursor(win::Cursor::SizeWE);
+            self.grab = Grab::ResizeBar { monitor, edge, start_width };
             return;
         }
         let Some((slot, place)) = hit else { return };
@@ -684,7 +737,8 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App { id, win, initial, from_menu } => {
-                let valid = button == Button::Left && win == h && self.screens[n].island(Island::Apps).is_some_and(|r| r.inset(-8.0, -14.0).contains(x, y));
+                let inset = if self.st.edge(monitor).vertical() { (-14.0, -8.0) } else { (-8.0, -14.0) };
+                let valid = button == Button::Left && win == h && self.screens[n].island(Island::Apps).is_some_and(|r| r.inset(inset.0, inset.1).contains(x, y));
                 if valid {
                     self.drop_app(n, &id);
                     if from_menu {
@@ -717,7 +771,7 @@ impl App {
             Grab::Island => {
                 if let Some((source, mut drag)) = self.shown.held.take() {
                     if button == Button::Left && source == monitor && !util::pressed(VK_ESCAPE) && !self.st.cfg.bar.lock_order {
-                        drag.move_pointer(x);
+                        drag.move_pointer(if drag.vertical() { y } else { x });
                         let (item, target) = (drag.item(), drag.target());
                         if item != target {
                             let pinned = self.st.tray_right(monitor);
@@ -726,6 +780,11 @@ impl App {
                         }
                     }
                 }
+                self.dirty |= topic::VIEW;
+            }
+            Grab::ResizeBar { .. } => {
+                self.st.editor.sliding = false;
+                win::set_cursor(win::Cursor::Arrow);
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
@@ -764,6 +823,12 @@ impl App {
             }
             Grab::Window => {
                 self.shown.cargo = None;
+                self.dirty |= topic::VIEW;
+            }
+            Grab::ResizeBar { start_width, .. } => {
+                self.st.editor.sliding = false;
+                win::set_cursor(win::Cursor::Arrow);
+                self.set(|c| c.bar.geometry.vertical_width = start_width);
                 self.dirty |= topic::VIEW;
             }
             Grab::Text(..) => {}
@@ -841,7 +906,7 @@ impl App {
         for s in &mut self.screens {
             s.let_go(self.motion, true);
         }
-        if (opened || self.st.tray_icons(self.screen(self.st.monitor).map_or(0.0, |s| s.ctx.w)).overflow.is_empty()) && self.panel() == Some(&What::Overflow) {
+        if (opened || self.screen(self.st.monitor).is_some_and(|s| self.st.tray_icons_on(s.ctx).overflow.is_empty())) && self.panel() == Some(&What::Overflow) {
             self.close(true);
         }
         self.dirty |= topic::TRAY;
@@ -855,20 +920,24 @@ impl App {
         let Some(screen) = self.screen(util::monitor_at(px, py)) else { return };
         let (x, y) = screen.point(px - screen.m.x, py - screen.m.y);
         let hit = screen.hit(&self.st, x, y);
-        let on_bar = match self.st.edge(screen.ctx.monitor) {
-            smooth_core::config::Edge::Top => (0.0..crate::layout::strip(&self.st, screen.ctx)).contains(&y),
-            smooth_core::config::Edge::Bottom => (screen.ctx.h - crate::layout::strip(&self.st, screen.ctx)..screen.ctx.h).contains(&y),
+        let edge = self.st.edge(screen.ctx.monitor);
+        let strip = crate::layout::strip(&self.st, screen.ctx);
+        let on_bar = match edge {
+            smooth_core::config::Edge::Top => (0.0..strip).contains(&y) && (0.0..screen.ctx.w).contains(&x),
+            smooth_core::config::Edge::Bottom => (screen.ctx.h - strip..screen.ctx.h).contains(&y) && (0.0..screen.ctx.w).contains(&x),
+            smooth_core::config::Edge::Left => (0.0..strip).contains(&x) && (0.0..screen.ctx.h).contains(&y),
+            smooth_core::config::Edge::Right => (screen.ctx.w - strip..screen.ctx.w).contains(&x) && (0.0..screen.ctx.h).contains(&y),
         };
         let pinned = match hit {
             Some((Slot::Pop, _)) if self.panel() == Some(&What::Overflow) => false,
             Some((Slot::Bar(i), _)) if screen.surface(Slot::Bar(i)).is_some_and(|s| matches!(s.what, What::Island(_))) => true,
-            None if on_bar && (0.0..screen.ctx.w).contains(&x) => true,
+            None if on_bar => true,
             _ => return,
         };
         if !self.st.tray.iter().any(|t| t.available() && t.pin_key == key) {
             return;
         }
-        let icons = self.st.tray_icons(screen.ctx.w);
+        let icons = self.st.tray_icons_on(screen.ctx);
         let group = if pinned { &icons.visible } else { &icons.overflow };
         let live: Vec<_> = group.iter().map(|i| self.st.tray[*i].pin_key.clone()).collect();
         let mut before = None;
@@ -876,7 +945,8 @@ impl App {
             let Some((s, r)) = screen.spot(slot, place) else { return };
             if let Act::Tray(i) = s.act {
                 let Some(at) = group.iter().position(|&id| id == i) else { return };
-                before = live.get(at + usize::from(x > r.cx()));
+                let after = if edge.vertical() { y > r.cy() } else { x > r.cx() };
+                before = live.get(at + usize::from(after));
             } else if slot == Slot::Bar(Island::Tray) {
                 before = live.first();
             }
@@ -884,20 +954,23 @@ impl App {
         self.set(|cfg| smooth_core::tray::place(cfg, key, pinned, &live, before.map(String::as_str)));
     }
 
-    fn drag_app(&mut self, n: usize, x: f32) {
+    fn drag_app(&mut self, n: usize, x: f32, y: f32) {
         let Grab::App { id, from_menu, .. } = &self.grab else { return };
         let id = id.clone();
         let scale = self.screens[n].scale;
+        let vertical = self.st.edge(self.screens[n].m.id).vertical();
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
             s.page.held = Some(id.clone());
-            s.page.carry(&id, x - s.rect.x, scale)
+            let local = if vertical { y - s.rect.y } else { x - s.rect.x };
+            s.page.carry(&id, local, scale, vertical)
         });
         // The others make room.
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
-        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let pos = if vertical { y } else { x };
+        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, if vertical { p.r.cy() + s.rect.y } else { p.r.cx() + s.rect.x }))).collect();
         let from = centres.iter().position(|c| c.0 == id);
         if from.is_none() && *from_menu {
-            if let Some(target) = centres.iter().find(|c| x <= c.1).or_else(|| centres.last()) {
+            if let Some(target) = centres.iter().find(|c| pos <= c.1).or_else(|| centres.last()) {
                 let at = |key: &str| self.st.order.iter().position(|o| o == key);
                 if let (Some(from), Some(to)) = (at(&id), at(&target.0)) {
                     move_item(&mut self.st.order, from, to);
@@ -907,7 +980,7 @@ impl App {
             return;
         }
         let Some(from) = from else { return };
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, pos);
         if to != from {
             let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
             if let (Some(a), Some(b)) = (place(&self.st, &id), place(&self.st, &centres[to].0)) {
@@ -1175,7 +1248,7 @@ impl App {
 
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
-        if k == VK_ESCAPE && (matches!(self.grab, Grab::App { .. } | Grab::Tray { .. } | Grab::Island | Grab::Row(..) | Grab::Start(_)) || self.pressed_tile().is_some()) {
+        if k == VK_ESCAPE && (matches!(self.grab, Grab::App { .. } | Grab::Tray { .. } | Grab::Island | Grab::Row(..) | Grab::Start(_) | Grab::ResizeBar { .. }) || self.pressed_tile().is_some()) {
             win::capture(None);
             return self.let_go();
         }
@@ -1290,7 +1363,7 @@ impl App {
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
-        Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?))
+        Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, p.monitor, &p.what).map(Slot::Bar))?))
     }
     /// Move the focus along the reading order.
     fn step(&mut self, by: isize) {
@@ -1480,8 +1553,13 @@ impl App {
                 let monitor = self.here();
                 let Some(screen) = self.screen(monitor) else { return };
                 let bar = &self.st.cfg.bar;
-                let x = screen.island(Island::Apps).map_or(0.0, |r| r.x + bar.geometry.padding as f32 + bar.start_slot() / 2.0);
-                let y = if self.st.edge(monitor) == smooth_core::config::Edge::Bottom { screen.ctx.h } else { 0.0 };
+                let edge = self.st.edge(monitor);
+                let (x, y) = match edge {
+                    smooth_core::config::Edge::Bottom => (screen.island(Island::Apps).map_or(0.0, |r| r.x + bar.geometry.padding as f32 + bar.start_slot() / 2.0), screen.ctx.h),
+                    smooth_core::config::Edge::Top => (screen.island(Island::Apps).map_or(0.0, |r| r.x + bar.geometry.padding as f32 + bar.start_slot() / 2.0), 0.0),
+                    smooth_core::config::Edge::Left => (0.0, screen.island(Island::Apps).map_or(0.0, |r| r.y + bar.geometry.padding as f32 + bar.start_slot() / 2.0)),
+                    smooth_core::config::Edge::Right => (screen.ctx.w, screen.island(Island::Apps).map_or(0.0, |r| r.y + bar.geometry.padding as f32 + bar.start_slot() / 2.0)),
+                };
                 self.close(false);
                 self.open_menu(What::Menu(Menu::Tools), monitor, x, y);
             }
@@ -1489,7 +1567,7 @@ impl App {
             Key::LayoutChanged => self.later(Tick::InputLanguage, 80),
             Key::Tray => {
                 let monitor = self.here();
-                let overflow = self.screen(monitor).is_some_and(|s| !self.st.tray_icons(s.ctx.w).overflow.is_empty());
+                let overflow = self.screen(monitor).is_some_and(|s| !self.st.tray_icons_on(s.ctx).overflow.is_empty());
                 let panel = if overflow { What::Overflow } else { What::Quick(Quick::Main) };
                 self.open(panel, Some(monitor), None);
                 // The grid is available once its surface has been painted.

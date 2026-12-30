@@ -93,6 +93,39 @@ pub fn dip(v: &Visual, down: f32, on: Option<Spring>) -> Result<()> {
     scale(v, None, 1.0, on, Duration::ZERO)
 }
 
+/// Hop away from a vertical edge by `out` pixels, squashing along X.
+pub fn hop_x(v: &Visual, out: f32, time: Duration) -> Result<()> {
+    if time.is_zero() {
+        return Ok(());
+    }
+    let c = v.Compositor()?;
+    let rise = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.2, Y: 0.75 }, Vector2 { X: 0.45, Y: 1.0 })?;
+    let fall = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.55, Y: 0.0 }, Vector2 { X: 0.8, Y: 0.25 })?;
+    let move_through = |name: &HSTRING, keys: &[(f32, f32, &CubicBezierEasingFunction)]| -> Result<()> {
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        for (t, x, e) in keys {
+            a.InsertKeyFrameWithEasingFunction(*t, *x, *e)?;
+        }
+        a.SetDuration(span(time))?;
+        v.StartAnimation(name, &a)
+    };
+    move_through(h!("Offset.X"), &[(0.08, 0.0, &fall), (0.36, out, &rise), (0.64, 0.0, &fall), (0.80, out * 0.16, &rise), (1.0, 0.0, &fall)])?;
+    move_through(h!("Scale.Y"), &[(0.08, 1.08, &fall), (0.24, 0.95, &rise), (0.60, 0.98, &fall), (0.70, 1.10, &rise), (1.0, 1.0, &rise)])?;
+    move_through(h!("Scale.X"), &[(0.08, 0.88, &fall), (0.24, 1.07, &rise), (0.60, 1.02, &fall), (0.70, 0.88, &rise), (1.0, 1.0, &rise)])
+}
+
+/// Sink toward a vertical edge by about `back` pixels and spring back.
+pub fn dip_x(v: &Visual, back: f32, on: Option<Spring>) -> Result<()> {
+    let Some(s) = on else { return Ok(()) };
+    let a = v.Compositor()?.CreateSpringScalarAnimation()?;
+    a.SetDampingRatio(s.zeta)?;
+    a.SetPeriod(span(s.period()))?;
+    a.SetFinalValue(&single(0.0)?)?;
+    a.SetInitialVelocity(back * s.omega * 1.7)?;
+    v.StartAnimation(h!("Offset.X"), &a)?;
+    scale(v, None, 1.0, on, Duration::ZERO)
+}
+
 /// Round light, fading towards its rim.
 fn light(c: &Compositor, col: Color) -> Result<CompositionRadialGradientBrush> {
     let b = c.CreateRadialGradientBrush()?;

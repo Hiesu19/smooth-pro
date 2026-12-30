@@ -54,7 +54,8 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
         (Bar, "Network icon", "ẩn hiện mạng network status"),
         (Bar, "Battery icon", "ẩn hiện pin sạc battery charging"),
         (Bar, "Lock dragging on the taskbar", "kéo thả thứ tự sắp xếp order drag"),
-        (Bar, "Place on the screen", "cạnh trên dưới top bottom"),
+        (Bar, "Place on the screen", "cạnh trên dưới trái phải dọc top bottom left right vertical"),
+        (Bar, "Bar width", "độ rộng thanh dọc vertical width kéo cạnh"),
         (Bar, "Edge margin", "khoảng cách mép màn hình margin vị trí"),
         (Bar, "Horizontal offset", "dịch trái phải lệch ngang position shift"),
         (Bar, "Hide by itself", "auto hide tự ẩn"),
@@ -153,6 +154,8 @@ fn common_queries_reach_their_controls() {
         ("Chrome", "Chrome"),
         ("tach profile", "Chrome"),
         ("căn giữa", "Taskbar alignment"),
+        ("độ rộng thanh", "Bar width"),
+        ("vertical width", "Bar width"),
     ] {
         assert_eq!(results(q)[0].1, expected);
     }

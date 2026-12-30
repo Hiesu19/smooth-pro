@@ -16,7 +16,7 @@ fn tray(st: &State) -> Vec<usize> {
 }
 
 fn show_grid(st: &State, ctx: Ctx) -> bool {
-    !st.cfg.tray.chevron || st.tray_icons(ctx.w).overflow.is_empty()
+    !st.cfg.tray.chevron || st.tray_icons_on(ctx).overflow.is_empty()
 }
 
 fn tray_label(st: &State, i: usize) -> String {
@@ -259,7 +259,7 @@ fn main(ui: &mut Ui, mut a: Rect, scrolled: bool) {
         if !grid {
             ui.icon_button(foot.cut_right(36.0), g::PIN, tr("Pin icons"), Act::Open(What::Quick(Quick::Tray))).tip = Some(tr("Pin icons").into());
         }
-        if !st.tray_icons(ui.ctx.w).overflow.is_empty() {
+        if !st.tray_icons_on(ui.ctx).overflow.is_empty() {
             ui.icon_button(foot.cut_right(36.0), g::MORE, tr("Hidden icons"), Act::Open(What::Overflow)).tip = Some(tr("Hidden icons").into());
         }
     }

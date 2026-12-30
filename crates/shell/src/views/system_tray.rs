@@ -1,5 +1,5 @@
 //! Individual system buttons share the glass, but have their own hit areas and menus.
-use super::bar::{battery_glyph, bluetooth, degrees, net_glyph, percent, sky_glyph, volume_glyph, Flow};
+use super::bar::{battery_glyph, bluetooth, bluetooth_vertical, degrees, net_glyph, percent, sky_glyph, volume_glyph, Flow};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{DayLabel, StatusItem};
@@ -87,7 +87,177 @@ fn clock(f: &mut Flow, st: &State, compact: bool) {
     });
 }
 
+/// Auto-shortened date for vertical taskbar: drops the year, showing only DD/MM or MM/DD.
+pub(crate) fn vertical_date(st: &State) -> String {
+    let day = st.today();
+    match st.cfg.tray.date {
+        DayLabel::None => String::new(),
+        DayLabel::Iso => format!("{:02}-{:02}", day.m, day.d),
+        DayLabel::Short | DayLabel::Weekday => format!("{:02}/{:02}", day.d, day.m),
+        DayLabel::System => {
+            let probe = smooth_platform::util::short_date(smooth_core::date::Date::new(2026, 12, 30));
+            let month_first = match (probe.find("12"), probe.find("30")) {
+                (Some(m), Some(d)) => m < d,
+                _ => false,
+            };
+            let sep = probe.chars().find(|c| matches!(c, '/' | '.' | '-')).unwrap_or('/');
+            if month_first {
+                format!("{:02}{sep}{:02}", day.m, day.d)
+            } else {
+                format!("{:02}{sep}{:02}", day.d, day.m)
+            }
+        }
+    }
+}
+
+fn clock_vertical(f: &mut Flow, st: &State) {
+    let day = st.today();
+    let time = time(st);
+    let date = vertical_date(st);
+    let max_w = (f.w - 10.0).max(30.0);
+    let time_size = f.fit_size(&time, max_w, 11.5, 8.5, 600);
+    let date_size = f.fit_size(&date, max_w, 10.5, 8.5, 400);
+    let h = if date.is_empty() { 24.0 } else { 34.0 };
+    f.add(h, |ui, r| {
+        let c = ui.c;
+        button(ui, r, tr("Calendar and notifications"), &format!("{}, {time}", long_date(day)), Act::Toggle(What::Calendar), Menu::Clock);
+        let mut a = r.inset(4.0, 2.0);
+        if date.is_empty() {
+            ui.center(&time, a, time_size, 600, c.text);
+        } else {
+            ui.center(&time, a.cut_top(16.0), time_size, 600, c.text);
+            ui.center(&date, a, date_size, 400, c.dim);
+        }
+    });
+}
+
+fn bar_vertical(f: &mut Flow, st: &State, ctx: Ctx) {
+    let cfg = &st.cfg.tray;
+    let compact = ctx.h < 760.0;
+    let cell = 30.0;
+    let quick = || Act::Toggle(What::Quick(Quick::Main));
+    let battery = st.battery.as_ref().filter(|_| cfg.battery);
+    f.gap(6.0);
+    for &item in &cfg.buttons {
+        if let Some(w) = st.weather.as_ref().filter(|_| item == StatusItem::Weather && !compact) {
+            let temp = degrees(st, w.temp);
+            let tsize = f.fit_size(&temp, f.w - 6.0, 11.0, 9.5, 600);
+            f.add(34.0, |ui, mut r| {
+                button(ui, r, tr("Weather"), &temp, Act::Toggle(What::Weather), Menu::Bar);
+                ui.center(sky_glyph(w.sky, w.day), r.cut_top(17.0), 13.0, 400, ui.c.text);
+                ui.center(&temp, r, tsize, 600, ui.c.text);
+            });
+        }
+        if item == StatusItem::Privacy && cfg.privacy {
+            for (apps, glyph, label, url) in [
+                (&st.in_use.microphone, g::MIC, tr("Microphone"), "ms-settings:privacy-microphone"),
+                (&st.in_use.camera, g::CAMERA, tr("Camera"), "ms-settings:privacy-webcam"),
+                (&st.in_use.location, g::PLACE, tr("Location"), "ms-settings:privacy-location"),
+            ] {
+                if !apps.is_empty() {
+                    f.add(26.0, |ui, r| {
+                        let names = apps.iter().map(|a| st.app_name(a)).collect::<Vec<_>>().join(", ");
+                        button(ui, r, label, &names, Act::Url(url.into()), Menu::Bar);
+                        ui.p.icon(glyph, r, 14.0, ui.c.warn);
+                    });
+                }
+            }
+        }
+        if item == StatusItem::Keyboard && cfg.touch_keyboard && !compact {
+            f.add(cell, |ui, r| {
+                button(ui, r, tr("Touch keyboard"), "", Act::TouchKeyboard, Menu::Bar);
+                ui.p.icon(g::KEYBOARD, r, 15.0, ui.c.text);
+            });
+        }
+        if let Some(layout) = st.keyboards.selected().filter(|_| item == StatusItem::Language && cfg.language) {
+            let single = layout.region.is_empty() || layout.region == layout.code;
+            let code_size = f.fit_size(&layout.code, f.w - 6.0, 11.0, 9.0, 600);
+            let reg_size = f.fit_size(&layout.region, f.w - 6.0, 10.0, 8.5, 500);
+            f.add(if single { 24.0 } else { 32.0 }, |ui, r| {
+                let label = format!("{} · {}", layout.language, layout.name);
+                let s = button(ui, r, tr("Keyboard layout"), &label, Act::Toggle(What::Keyboard), Menu::Bar);
+                s.alt = Act::Url("ms-settings:regionlanguage".into());
+                let mut a = r.inset(2.0, 3.0);
+                ui.center(&layout.code, if single { a } else { a.cut_top(14.0) }, code_size, 600, ui.c.text);
+                if !single {
+                    ui.center(&layout.region, a, reg_size, 500, ui.c.dim);
+                }
+            });
+        }
+        if item == StatusItem::Network && cfg.network {
+            f.add(cell, |ui, r| {
+                let name = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
+                let label = if st.net.wireless { "Wi-Fi" } else { tr("Network") };
+                button(ui, r, label, name, quick(), Menu::Network);
+                ui.p.icon(net_glyph(st), r, 16.0, if st.net.online { ui.c.text } else { ui.c.dim });
+            });
+        }
+        if item == StatusItem::Volume && cfg.volume {
+            f.add(cell, |ui, r| {
+                let level = if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) };
+                let device = st.sound.devices.iter().find(|d| d.id == st.sound.device);
+                let detail = device.map_or_else(|| level.clone(), |d| format!("{} · {level}", d.name));
+                button(ui, r, tr("Volume"), &detail, quick(), Menu::Volume);
+                ui.p.icon(volume_glyph(st), r, 16.0, if st.sound.muted { ui.c.dim } else { ui.c.text });
+            });
+        }
+        if let Some(b) = battery.filter(|_| item == StatusItem::Battery) {
+            let number = cfg.battery_percent;
+            let label = format!("{}%", b.percent);
+            let psize = f.fit_size(&label, f.w - 6.0, 10.5, 9.0, 500);
+            f.add(if number { 36.0 } else { cell }, |ui, mut r| {
+                let state = if b.plugged { tr("Plugged in") } else { tr("On battery") };
+                let mut info = format!("{label} · {state}");
+                if let Some(m) = b.minutes.filter(|_| !b.plugged) {
+                    info += &format!(" · {} {}", span(m as i64 * 60), tr("left"));
+                }
+                button(ui, r, tr("Battery"), &info, quick(), Menu::Battery);
+                let color = if b.percent <= 10 && !b.plugged { ui.c.bad } else { ui.c.text };
+                if number {
+                    ui.p.icon(battery_glyph(b), r.cut_top(19.0), 17.0, color);
+                    ui.center(&label, r, psize, 500, ui.c.dim);
+                } else {
+                    ui.p.icon(battery_glyph(b), r, 17.0, color);
+                }
+            });
+        }
+        if item == StatusItem::Bluetooth && cfg.bluetooth {
+            bluetooth_vertical(f, st, ctx, true);
+        }
+        if item == StatusItem::Volume && !cfg.volume && !cfg.network && battery.is_none() {
+            f.add(cell, |ui, r| {
+                button(ui, r, tr("Quick settings"), "", quick(), Menu::Bar);
+                ui.p.icon(g::SETTINGS, r, 15.0, ui.c.text);
+            });
+        }
+        if item == StatusItem::Clock && cfg.clock {
+            clock_vertical(f, st);
+        }
+        if item == StatusItem::Bell && cfg.bell {
+            f.add(28.0, |ui, r| {
+                let quiet = st.quiet();
+                let detail = if quiet { tr("Quiet").to_owned() } else { st.unread().to_string() };
+                button(ui, r, tr("Notifications"), &detail, Act::Toggle(What::Calendar), Menu::Clock);
+                ui.p.icon(if quiet { g::MOON } else { g::BELL }, r, 15.0, ui.c.text);
+                if st.unread() > 0 && !quiet {
+                    ui.p.circle(r.cx() + 6.0, r.cy() - 6.0, 3.0, ui.c.accent);
+                }
+            });
+        }
+        if item == StatusItem::Desktop && cfg.show_desktop {
+            f.add(6.0 + f32::from(cfg.corner), |ui, r| {
+                button(ui, r, tr("Show desktop"), "", Act::Desktop, Menu::Bar);
+                ui.p.fill(r.center((r.w - 22.0).clamp(14.0, 28.0), 1.5), 0.75, ui.c.faint);
+            });
+        }
+    }
+    f.gap(6.0);
+}
+
 pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
+    if f.vertical {
+        return bar_vertical(f, st, ctx);
+    }
     let cfg = &st.cfg.tray;
     let compact = ctx.w < 900.0;
     let small = ctx.w < 660.0;
@@ -223,6 +393,23 @@ fn tray_time_keeps_seconds_before_the_day_period() {
     assert_eq!(time(&st), "23:59");
     st.cfg.general.clock = Clock::Auto;
     assert_eq!(time(&st), smooth_platform::util::local_time_label(86399, false).unwrap());
+}
+
+#[test]
+fn vertical_date_always_drops_the_year() {
+    let mut st = State::new(Default::default(), smooth_platform::util::system_look());
+    st.day = smooth_core::date::Date::new(2026, 12, 30);
+    st.cfg.tray.date = DayLabel::Short;
+    assert_eq!(vertical_date(&st), "30/12");
+    st.cfg.tray.date = DayLabel::Weekday;
+    assert_eq!(vertical_date(&st), "30/12");
+    st.cfg.tray.date = DayLabel::Iso;
+    assert_eq!(vertical_date(&st), "12-30");
+    st.cfg.tray.date = DayLabel::None;
+    assert_eq!(vertical_date(&st), "");
+    st.cfg.tray.date = DayLabel::System;
+    let sys = vertical_date(&st);
+    assert!(!sys.contains("2026") && sys.contains("12") && sys.contains("30"));
 }
 
 const ROW: f32 = 52.0;

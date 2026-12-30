@@ -447,7 +447,7 @@ impl Page {
             let was = old.remove(&s.key);
             let fresh = was.is_none();
             let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None });
-            let q = r.h / 2.0;
+            let q = r.w.min(r.h) / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
                     if live.dot.is_none() {
@@ -462,7 +462,7 @@ impl Page {
                     d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
                 }
                 _ => {
-                    let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
+                    let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w || live.sprite.r.h != s.r.h;
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
@@ -483,14 +483,15 @@ impl Page {
                     }
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if matches!(s.draw, Drawn::Mark | Drawn::Chevron(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
-                        l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
+                        let (gx, gy) = if matches!(s.draw, Drawn::Mark | Drawn::Chevron(_)) { (r.w / 2.0, r.h / 2.0) } else { self.ground(cx, r.w, r.h) };
+                        l.visual.SetCenterPoint(Vector3 { X: gx, Y: gy, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
+                        let (gx, gy) = self.ground(cx, r.w, r.h);
+                        holder.SetCenterPoint(Vector3 { X: gx, Y: gy, Z: 0.0 })?;
                         if cx.st.zoom_on() && !cx.motion.reduced {
                             let b = &cx.st.cfg.bar.buttons;
-                            cx.lens.attach(&holder.cast()?, b.reach as f32 * k, 1.0 + b.zoom as f32 / 100.0)?;
+                            cx.lens.attach(&holder.cast()?, b.reach as f32 * k, 1.0 + b.zoom as f32 / 100.0, cx.st.edge(cx.ctx.monitor).vertical())?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -522,25 +523,30 @@ impl Page {
         Ok(())
     }
     /// Put a held sprite under the pointer.
-    pub fn carry(&self, key: &str, x: f32, k: f32) -> Result<()> {
+    pub fn carry(&self, key: &str, pos: f32, k: f32, vertical: bool) -> Result<()> {
         if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
-            glide(&l.0, ((x - s.r.w / 2.0) * k).round(), (s.r.y * k).round(), None)?;
+            if vertical {
+                glide(&l.0, (s.r.x * k).round(), ((pos - s.r.h / 2.0) * k).round(), None)?;
+            } else {
+                glide(&l.0, ((pos - s.r.w / 2.0) * k).round(), (s.r.y * k).round(), None)?;
+            }
         }
         Ok(())
     }
 
     /// The side of a picture that is towards the edge of the screen.
-    fn ground(&self, cx: &Cx, h: f32) -> f32 {
-        if cx.st.edge(cx.ctx.monitor) == Edge::Bottom {
-            h
-        } else {
-            0.0
+    fn ground(&self, cx: &Cx, w: f32, h: f32) -> (f32, f32) {
+        match cx.st.edge(cx.ctx.monitor) {
+            Edge::Bottom => (w / 2.0, h),
+            Edge::Top => (w / 2.0, 0.0),
+            Edge::Left => (0.0, h / 2.0),
+            Edge::Right => (w, h / 2.0),
         }
     }
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
-        let up = if cx.st.edge(cx.ctx.monitor) == Edge::Bottom { cx.scale } else { -cx.scale };
+        let edge = cx.st.edge(cx.ctx.monitor);
         let v: Visual = l.visual.cast()?;
         match p {
             _ if cx.motion.reduced => Ok(()),
@@ -548,19 +554,36 @@ impl Page {
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
-            Poke::Hop(high) => play::hop(&v, high * up, cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0))),
-            Poke::Dip => play::dip(&v, 7.0 * up, cx.motion.bounce()),
+            Poke::Hop(high) => {
+                let time = cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0));
+                match edge {
+                    Edge::Bottom => play::hop(&v, high * cx.scale, time),
+                    Edge::Top => play::hop(&v, -high * cx.scale, time),
+                    Edge::Left => play::hop_x(&v, high * cx.scale, time),
+                    Edge::Right => play::hop_x(&v, -high * cx.scale, time),
+                }
+            }
+            Poke::Dip => match edge {
+                Edge::Bottom => play::dip(&v, 7.0 * cx.scale, cx.motion.bounce()),
+                Edge::Top => play::dip(&v, -7.0 * cx.scale, cx.motion.bounce()),
+                Edge::Left => play::dip_x(&v, -7.0 * cx.scale, cx.motion.bounce()),
+                Edge::Right => play::dip_x(&v, 7.0 * cx.scale, cx.motion.bounce()),
+            },
         }
     }
-    /// The pictures come out one after another, starting at the pointer. `x` is where that is on the page.
-    pub fn emerge(&self, cx: &Cx, x: f32, after: Duration) -> Result<()> {
-        let down = if cx.st.edge(cx.ctx.monitor) == Edge::Bottom { 30.0 } else { -30.0 } * cx.scale;
+    /// The pictures come out one after another, starting at the pointer. `pos` is where that is on the page.
+    pub fn emerge(&self, cx: &Cx, pos: f32, after: Duration) -> Result<()> {
+        let edge = cx.st.edge(cx.ctx.monitor);
+        let offset = match edge {
+            Edge::Bottom | Edge::Right => 30.0,
+            Edge::Top | Edge::Left => -30.0,
+        } * cx.scale;
         for l in self.sprites.values().filter(|l| l.sprite.magnify) {
             let Some((_, p)) = &l.pic else { continue };
-            let far = (l.sprite.r.cx() - x).abs();
+            let far = if edge.vertical() { (l.sprite.r.cy() - pos).abs() } else { (l.sprite.r.cx() - pos).abs() };
             let after = after + cx.motion.wave(far * 2.2);
             let on = cx.motion.emerge((1.0 - far / 400.0).max(0.0));
-            go(&p.visual, h!("Offset.Y"), on.map(|_| down), 0.0, on, after)?;
+            go(&p.visual, if edge.vertical() { h!("Offset.X") } else { h!("Offset.Y") }, on.map(|_| offset), 0.0, on, after)?;
             scale(&p.visual, on.map(|_| 0.3), 1.0, on, after)?;
         }
         Ok(())
@@ -822,7 +845,7 @@ impl Surface {
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, cx.ctx.monitor, &self.what, r.h) * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, cx.ctx.monitor, &self.what, r.w.min(r.h)) * cx.scale }
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {

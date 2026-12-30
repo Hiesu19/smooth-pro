@@ -1806,7 +1806,7 @@ impl App {
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
-            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            let pointed = (s.side == Side::Pill || s.surface(Slot::Alert).is_some()) && matches!(self.hover, Some((w, Slot::Bar(Island::Pill) | Slot::Alert, _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
@@ -1846,12 +1846,20 @@ impl App {
         let (x, y) = self.pointer();
         let m = &s.m;
         let inside = (m.x..m.x + m.w).contains(&x) && (m.y..m.y + m.h).contains(&y);
-        (inside && util::monitor_at(x, y) == m.id).then_some(if self.st.edge(m.id) == Edge::Bottom { m.y + m.h - y } else { y - m.y })
+        (inside && util::monitor_at(x, y) == m.id).then_some(match self.st.edge(m.id) {
+            Edge::Bottom => m.y + m.h - y,
+            Edge::Top => y - m.y,
+            Edge::Left => x - m.x,
+            Edge::Right => m.x + m.w - x,
+        })
     }
     /// Where along the bar the pointer is, if it is on that screen.
     fn along(&self, s: &Overlay) -> Option<f32> {
         let (x, y) = self.pointer();
-        (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
+        if util::monitor_at(x, y) != s.m.id {
+            return None;
+        }
+        Some(if self.st.edge(s.m.id).vertical() { s.point(0, y - s.m.y).1 } else { s.point(x - s.m.x, 0).0 })
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
@@ -1929,14 +1937,14 @@ impl App {
             What::Widget(i) => *i,
             What::Overflow => Island::Tray,
             What::Calendar | What::Keyboard | What::Weather | What::Quick(_) => Island::Status,
-            What::Start | What::Home if crate::overlay::grows_from(&self.st, &what).is_none() => Island::Apps,
+            What::Start | What::Home if crate::overlay::grows_from(&self.st, monitor, &what).is_none() => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ if !self.st.home_in_row() => Island::Status,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !matches!(what, What::Overflow | What::Calendar | What::Keyboard) && (crate::overlay::grows_from(&self.st, &what).is_some() || crate::overlay::panel_owner(&what).is_none()) {
+            if !matches!(what, What::Overflow | What::Calendar | What::Keyboard) && (crate::overlay::grows_from(&self.st, monitor, &what).is_some() || crate::overlay::panel_owner(&what).is_none()) {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
@@ -2713,9 +2721,10 @@ impl App {
             self.shown.tip = None;
         }
         let scale_changed = screens_changed && self.st.displays.iter().any(|m| was.context.screens.get(&m.key).and_then(|d| d.size) != now.context.screens.get(&m.key).and_then(|d| d.size));
+        let edge_changed = screens_changed && self.st.displays.iter().any(|m| was.context.screens.get(&m.key).and_then(|d| d.edge) != now.context.screens.get(&m.key).and_then(|d| d.edge));
         // Use the entire screen before registering an appbar with Explorer.
         let taking_over = !was.general.replace_taskbar && now.general.replace_taskbar && !self.run.trial;
-        if taking_over || scale_changed || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if taking_over || scale_changed || edge_changed || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.

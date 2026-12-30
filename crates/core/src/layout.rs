@@ -65,17 +65,18 @@ pub fn align(row: &mut [Placed<Island>], width: f32, gap: f32, margin: f32, alig
 /// Choose a slot for Start + apps that leaves similar widths on both sides.
 /// Measure the visible tiles on the chosen screen, counting the space a pinned tray needs.
 /// Prefer the current position in a tie, so repeated clicks leave the order stable.
-pub fn balance_target(row: &[(Island, Rect)], gap: f32, pin_tray: bool) -> Option<Island> {
+pub fn balance_target(row: &[(Island, Rect)], gap: f32, pin_tray: bool, vertical: bool) -> Option<Island> {
     let from = row.iter().position(|(i, _)| *i == Island::Apps)?;
+    let span = |r: &Rect| if vertical { r.h } else { r.w };
     let others = row.iter().filter(|(i, _)| *i != Island::Apps);
-    let mut difference = -others.clone().map(|(_, r)| r.w + gap).sum::<f32>();
+    let mut difference = -others.clone().map(|(_, r)| span(r) + gap).sum::<f32>();
     let mut best = (difference.abs(), from, 0);
     for (index, (kind, r)) in others.enumerate() {
         if pin_tray && kind.system() {
             break;
         }
-        // Crossing a tile adds its width to the left and takes it from the right.
-        difference += 2.0 * (r.w + gap);
+        // Crossing a tile adds its span to the start and takes it from the end.
+        difference += 2.0 * (span(r) + gap);
         let slot = index + 1;
         let candidate = (difference.abs(), from.abs_diff(slot), slot);
         if candidate < best {
@@ -93,53 +94,71 @@ pub struct IslandDrag {
     slots: Vec<(Island, Rect)>,
     from: usize,
     grip: f32,
-    x: f32,
+    pos: f32,
+    vertical: bool,
 }
 
 impl IslandDrag {
-    pub fn new(item: Island, row: impl Iterator<Item = (Island, Rect)>, press: f32, pin_tray: bool) -> Option<Self> {
+    pub fn new(item: Island, row: impl Iterator<Item = (Island, Rect)>, press: f32, pin_tray: bool, vertical: bool) -> Option<Self> {
         let slots: Vec<_> = row.filter(|(i, _)| !pin_tray || !i.system()).collect();
         let from = slots.iter().position(|s| s.0 == item)?;
-        let grip = press - slots[from].1.x;
-        Some(Self { slots, from, grip, x: press })
+        let origin = if vertical { slots[from].1.y } else { slots[from].1.x };
+        let grip = press - origin;
+        Some(Self { slots, from, grip, pos: press, vertical })
     }
 
     pub fn item(&self) -> Island {
         self.slots[self.from].0
     }
 
-    pub fn move_pointer(&mut self, x: f32) {
-        self.x = x;
+    pub fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    pub fn move_pointer(&mut self, pos: f32) {
+        self.pos = pos;
     }
 
     pub fn target(&self) -> Island {
-        let to = crossed(self.slots.len(), self.from, self.x, |i| self.slots[i].1.cx());
+        let to = crossed(self.slots.len(), self.from, self.pos, |i| if self.vertical { self.slots[i].1.cy() } else { self.slots[i].1.cx() });
         self.slots[to].0
     }
 
-    pub fn follow_pointer(&self, row: &mut [(Island, Rect)], width: f32) {
+    pub fn follow_pointer(&self, row: &mut [(Island, Rect)], limit: f32) {
         if let Some((_, r)) = row.iter_mut().find(|p| p.0 == self.item()) {
-            r.x = (self.x - self.grip).clamp(0.0, (width - r.w).max(0.0));
+            if self.vertical {
+                r.y = (self.pos - self.grip).clamp(0.0, (limit - r.h).max(0.0));
+            } else {
+                r.x = (self.pos - self.grip).clamp(0.0, (limit - r.w).max(0.0));
+            }
         }
     }
 
     /// Only the source monitor previews the move. Other monitors see the committed order on release.
-    pub fn preview(&self, row: &mut [(Island, Rect)], width: f32) {
+    pub fn preview(&self, row: &mut [(Island, Rect)], limit: f32) {
         let Some(from) = row.iter().position(|p| p.0 == self.item()) else { return };
         let target = self.target();
         let to = row.iter().position(|p| p.0 == target).unwrap_or(from);
         if to > from {
-            let step = row[from + 1].1.x - row[from].1.x;
+            let step = if self.vertical { row[from + 1].1.y - row[from].1.y } else { row[from + 1].1.x - row[from].1.x };
             for (_, r) in &mut row[from + 1..=to] {
-                r.x -= step;
+                if self.vertical {
+                    r.y -= step;
+                } else {
+                    r.x -= step;
+                }
             }
         } else if to < from {
-            let step = row[from].1.right() - row[from - 1].1.right();
+            let step = if self.vertical { row[from].1.bottom() - row[from - 1].1.bottom() } else { row[from].1.right() - row[from - 1].1.right() };
             for (_, r) in &mut row[to..from] {
-                r.x += step;
+                if self.vertical {
+                    r.y += step;
+                } else {
+                    r.x += step;
+                }
             }
         }
-        self.follow_pointer(row, width);
+        self.follow_pointer(row, limit);
     }
 }
 
@@ -266,13 +285,17 @@ mod tests {
         use Island::*;
         let tile = |kind, w| (kind, rect(0.0, 0.0, w, 40.0));
         let mut row = vec![tile(Pill, 96.0), tile(Apps, 510.0), tile(Disk, 92.0), tile(Network, 144.0), tile(Cpu, 124.0), tile(Tray, 60.0), tile(Status, 220.0)];
-        assert_eq!(balance_target(&row, 8.0, true), Some(Network));
+        assert_eq!(balance_target(&row, 8.0, true, false), Some(Network));
         move_item(&mut row, 1, 3);
-        assert_eq!(balance_target(&row, 8.0, true), None);
+        assert_eq!(balance_target(&row, 8.0, true, false), None);
         row = vec![tile(Apps, 200.0), tile(Pill, 80.0), tile(Tray, 72.0), tile(Status, 200.0)];
-        assert_eq!(balance_target(&row, 8.0, true), Some(Pill));
-        assert_eq!(balance_target(&row, 8.0, false), Some(Tray));
-        assert_eq!(balance_target(&row[1..], 8.0, true), None);
+        assert_eq!(balance_target(&row, 8.0, true, false), Some(Pill));
+        assert_eq!(balance_target(&row, 8.0, false, false), Some(Tray));
+        assert_eq!(balance_target(&row[1..], 8.0, true, false), None);
+        let vtile = |kind, h| (kind, rect(0.0, 0.0, 56.0, h));
+        let vrow = vec![vtile(Apps, 200.0), vtile(Pill, 80.0), vtile(Tray, 72.0), vtile(Status, 200.0)];
+        assert_eq!(balance_target(&vrow, 8.0, true, true), Some(Pill));
+        assert_eq!(balance_target(&vrow, 8.0, false, true), Some(Tray));
     }
 
     #[test]
@@ -285,7 +308,7 @@ mod tests {
             (Tray, rect(600.0, 0.0, 50.0, 40.0)),
             (Status, rect(658.0, 0.0, 200.0, 40.0)),
         ];
-        let drag = |i, pinned| IslandDrag::new(i, row.into_iter(), 346.0, pinned);
+        let drag = |i, pinned| IslandDrag::new(i, row.into_iter(), 346.0, pinned, false);
         assert!(drag(Tray, true).is_none());
         let mut d = drag(Cpu, true).unwrap();
         let mut preview = row;
@@ -311,6 +334,23 @@ mod tests {
         let mut all = drag(Cpu, false).unwrap();
         all.move_pointer(900.0);
         assert_eq!(all.target(), Status);
+
+        let vrow = [
+            (Apps, rect(8.0, 20.0, 56.0, 300.0)),
+            (Cpu, rect(8.0, 328.0, 56.0, 120.0)),
+            (Disk, rect(8.0, 456.0, 56.0, 80.0)),
+            (Tray, rect(8.0, 600.0, 56.0, 50.0)),
+            (Status, rect(8.0, 658.0, 56.0, 200.0)),
+        ];
+        let mut vd = IslandDrag::new(Cpu, vrow.into_iter(), 346.0, true, true).unwrap();
+        assert!(vd.vertical());
+        vd.move_pointer(496.0);
+        assert_eq!(vd.target(), Disk);
+        let mut vpreview = vrow;
+        vd.preview(&mut vpreview, 900.0);
+        assert_eq!(vpreview[1].1.y, 478.0);
+        assert_eq!(vpreview[2].1.y, 328.0);
+        assert_eq!(&vpreview[3..], &vrow[3..]);
     }
 
     #[test]

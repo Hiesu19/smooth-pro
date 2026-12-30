@@ -90,6 +90,7 @@ pub(super) fn rows(l: &mut List) {
 
 pub(super) fn anchor(l: &mut List, i: Island) {
     let bar = &l.ui.st.cfg.bar;
+    let vertical = bar.edge.vertical();
     let selected = bar.anchor(i);
     let anchor = move |value: Option<Alignment>| Rc::new(move |c: &mut Config| c.bar.set_anchor(i, value)) as Change;
     l.pick(
@@ -97,9 +98,9 @@ pub(super) fn anchor(l: &mut List, i: Island) {
         tr("Anchor"),
         &[
             (tr("Auto"), selected.is_none(), anchor(None)),
-            (tr("Left"), selected == Some(Alignment::Left), anchor(Some(Alignment::Left))),
+            (if vertical { tr("Top") } else { tr("Left") }, selected == Some(Alignment::Left), anchor(Some(Alignment::Left))),
             (tr("Center"), selected == Some(Alignment::Center), anchor(Some(Alignment::Center))),
-            (tr("Right"), selected == Some(Alignment::Right), anchor(Some(Alignment::Right))),
+            (if vertical { tr("Bottom") } else { tr("Right") }, selected == Some(Alignment::Right), anchor(Some(Alignment::Right))),
         ],
     );
 }

@@ -286,27 +286,35 @@ struct Bounds {
     rect: RECT,
 }
 impl Bounds {
-    fn new(m: &crate::util::Monitor, top: bool, height: i32) -> Self {
-        let y = if top { m.y } else { m.y + m.h - height };
-        let rect = RECT { left: m.x, top: y, right: m.x + m.w, bottom: y + height };
-        Self { edge: if top { ABE_TOP } else { ABE_BOTTOM }, rect }
+    fn new(m: &crate::util::Monitor, edge: smooth_core::config::Edge, size: i32) -> Self {
+        use smooth_core::config::Edge;
+        match edge {
+            Edge::Top => Self { edge: ABE_TOP, rect: RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + size } },
+            Edge::Bottom => Self { edge: ABE_BOTTOM, rect: RECT { left: m.x, top: m.y + m.h - size, right: m.x + m.w, bottom: m.y + m.h } },
+            Edge::Left => Self { edge: ABE_LEFT, rect: RECT { left: m.x, top: m.y, right: m.x + size, bottom: m.y + m.h } },
+            Edge::Right => Self { edge: ABE_RIGHT, rect: RECT { left: m.x + m.w - size, top: m.y, right: m.x + m.w, bottom: m.y + m.h } },
+        }
     }
 
     fn reserved(self, work: RECT) -> bool {
-        if self.edge == ABE_TOP {
-            work.top >= self.rect.bottom
-        } else {
-            work.bottom <= self.rect.top
+        match self.edge {
+            ABE_TOP => work.top >= self.rect.bottom,
+            ABE_BOTTOM => work.bottom <= self.rect.top,
+            ABE_LEFT => work.left >= self.rect.right,
+            ABE_RIGHT => work.right <= self.rect.left,
+            _ => false,
         }
     }
 
     /// The overlay is fixed to the monitor edge. Another appbar may already
     /// reserve part of that space, so only request the part still needed.
     fn fit(self, mut approved: RECT) -> Option<RECT> {
-        if self.edge == ABE_TOP {
-            approved.bottom = self.rect.bottom;
-        } else {
-            approved.top = self.rect.top;
+        match self.edge {
+            ABE_TOP => approved.bottom = self.rect.bottom,
+            ABE_BOTTOM => approved.top = self.rect.top,
+            ABE_LEFT => approved.right = self.rect.right,
+            ABE_RIGHT => approved.left = self.rect.left,
+            _ => return None,
         }
         (approved.right > approved.left && approved.bottom > approved.top).then_some(approved)
     }
@@ -325,8 +333,8 @@ impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
         Strip { hwnd, message, wanted: None, pending: Arc::default(), check_at: None, retries: 0 }
     }
-    pub fn set(&mut self, m: &crate::util::Monitor, top: bool, height: i32) {
-        let wanted = Bounds::new(m, top, height);
+    pub fn set(&mut self, m: &crate::util::Monitor, edge: smooth_core::config::Edge, size: i32) {
+        let wanted = Bounds::new(m, edge, size);
         if self.wanted == Some(wanted) {
             return;
         }
@@ -413,7 +421,7 @@ pub fn place(args: &[String]) {
     let [h, edge, left, top, right, bottom] = args else { return };
     let (Ok(h), Ok(edge)) = (h.parse(), edge.parse()) else { return };
     let (Ok(left), Ok(top), Ok(right), Ok(bottom)) = (left.parse(), top.parse(), right.parse(), bottom.parse()) else { return };
-    if h == 0 || !matches!(edge, ABE_TOP | ABE_BOTTOM) || left >= right || top >= bottom {
+    if h == 0 || !matches!(edge, ABE_LEFT | ABE_TOP | ABE_RIGHT | ABE_BOTTOM) || left >= right || top >= bottom {
         return;
     }
     let wanted = Bounds { edge, rect: RECT { left, top, right, bottom } };
@@ -457,13 +465,18 @@ mod tests {
 
     #[test]
     fn strip_uses_physical_bounds_on_each_monitor_and_detects_lost_space() {
+        use smooth_core::config::Edge;
         let m = crate::util::Monitor { id: 1, x: -1920, y: -360, w: 1920, h: 1080, scale: 1.5, name: String::new(), primary: false };
         let screen = RECT { left: -1920, top: -360, right: 0, bottom: 720 };
-        let top = Bounds::new(&m, true, 68);
-        let bottom = Bounds::new(&m, false, 68);
+        let top = Bounds::new(&m, Edge::Top, 68);
+        let bottom = Bounds::new(&m, Edge::Bottom, 68);
+        let left = Bounds::new(&m, Edge::Left, 84);
+        let right = Bounds::new(&m, Edge::Right, 84);
         assert_eq!(top.rect, RECT { bottom: -292, ..screen });
         assert_eq!(bottom.rect, RECT { top: 652, ..screen });
-        for bounds in [top, bottom] {
+        assert_eq!(left.rect, RECT { right: -1836, ..screen });
+        assert_eq!(right.rect, RECT { left: -84, ..screen });
+        for bounds in [top, bottom, left, right] {
             assert!(!bounds.reserved(screen));
             assert_eq!(bounds.fit(screen), Some(bounds.rect));
         }
@@ -477,6 +490,18 @@ mod tests {
         let partial = RECT { top: -358, bottom: 718, ..screen };
         assert_eq!(top.fit(partial), Some(RECT { bottom: -292, ..partial }));
         assert_eq!(bottom.fit(partial), Some(RECT { top: 652, ..partial }));
+
+        let side_work = RECT { left: -1836, right: -84, ..screen };
+        assert!(left.reserved(side_work) && right.reserved(side_work));
+        assert!(!left.reserved(RECT { left: -1837, ..side_work }));
+        assert!(!right.reserved(RECT { right: -83, ..side_work }));
+        assert!(left.reserved(RECT { left: -1820, ..side_work }));
+        assert!(right.reserved(RECT { right: -100, ..side_work }));
+        assert_eq!(left.fit(side_work), None);
+        assert_eq!(right.fit(side_work), None);
+        let side_partial = RECT { left: -1910, right: -10, ..screen };
+        assert_eq!(left.fit(side_partial), Some(RECT { right: -1836, ..side_partial }));
+        assert_eq!(right.fit(side_partial), Some(RECT { left: -84, ..side_partial }));
     }
 
     #[test]

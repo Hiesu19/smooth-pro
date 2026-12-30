@@ -91,9 +91,12 @@ pub fn draw(ui: &mut Ui) {
         }
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.p.fill(shot, 11.0, c.card);
-        if win.minimized || st.cfg.context.presentation {
+        if st.cfg.context.presentation {
             ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
         } else {
+            if win.minimized {
+                ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
+            }
             ui.out.thumbs.push((*hwnd, shot));
         }
     }

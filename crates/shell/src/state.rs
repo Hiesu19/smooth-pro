@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
+    /// Horizontal transient pop-out pill beside a vertical bar.
+    Alert,
     Home,
     Start,
     Code,
@@ -693,15 +695,18 @@ impl State {
             diagnostics: Default::default(),
         }
     }
-    pub fn tray_icons(&self, width: f32) -> smooth_core::tray::Icons {
+    pub fn tray_icons(&self, span: f32) -> smooth_core::tray::Icons {
         // The arrow always has its own slot. A narrower screen must still reach every pin.
         let cell = self.cfg.tray.cell();
         let limit = self.cfg.tray.max_pins;
-        let capacity = ((width * 0.18 / cell) as usize).saturating_sub(1).min(((width - 620.0) / cell) as usize);
+        let capacity = ((span * 0.18 / cell) as usize).saturating_sub(1).min(((span - 620.0) / cell) as usize);
         let capacity = if limit > 0 { capacity.min(limit as usize) } else { capacity };
         let live = self.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(n, i)| (n, i.pin_key.as_str()));
         let now = Instant::now();
         smooth_core::tray::Icons::with_attention(&self.cfg, live, capacity, |k| self.tray_alerts.get(k).is_some_and(|&t| t > now))
+    }
+    pub fn tray_icons_on(&self, ctx: crate::ui::Ctx) -> smooth_core::tray::Icons {
+        self.tray_icons(if self.edge(ctx.monitor).vertical() { ctx.h } else { ctx.w })
     }
     pub fn quiet(&self) -> bool {
         self.cfg.alerts.do_not_disturb || self.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
@@ -1000,7 +1005,7 @@ impl State {
         matches!(self.cfg.bar.home_tile.mode, HomeMode::Hidden | HomeMode::Activity) && self.transient_pill().is_some()
     }
     /// Inline and detached alerts obey the same switch, independently of ongoing activities.
-    fn transient_pill(&self) -> Option<Pill> {
+    pub fn transient_pill(&self) -> Option<Pill> {
         if !self.cfg.bar.home_tile.popups_enabled() {
             return None;
         }
@@ -1021,11 +1026,9 @@ impl State {
             self.code.as_ref().filter(|c| c.until > now).map(|_| Pill::Code)
         }
     }
-    pub fn pill(&self) -> Pill {
+    pub fn steady_pill(&self) -> Pill {
         let tile = &self.cfg.bar.home_tile;
-        if let Some(alert) = self.transient_pill() {
-            alert
-        } else if tile.timer && !self.cfg.bar.shows(Island::Timer) && self.timer.is_some() {
+        if tile.timer && !self.cfg.bar.shows(Island::Timer) && self.timer.is_some() {
             Pill::Timer
         } else if self.cfg.context.presentation {
             Pill::Idle
@@ -1040,6 +1043,9 @@ impl State {
         } else {
             Pill::Idle
         }
+    }
+    pub fn pill(&self) -> Pill {
+        self.transient_pill().unwrap_or_else(|| self.steady_pill())
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

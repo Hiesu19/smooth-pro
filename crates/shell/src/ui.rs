@@ -147,7 +147,7 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
-    Chevron(bool),
+    Chevron(smooth_core::config::Edge),
     /// The mark of Start.
     Mark,
 }
@@ -451,8 +451,17 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.stroke(badge.inset(0.5, 0.5), side / 2.0, 1.0, c.solid);
         }
         Drawn::Letter(n) => letter(p, c, n, r),
-        Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Chevron(up) => p.icon(if *up { g::UP } else { g::DOWN }, r, 12.0, c.text),
+        Drawn::Dot(col) => p.fill(r, r.w.min(r.h) / 2.0, *col),
+        Drawn::Chevron(edge) => {
+            use smooth_core::config::Edge;
+            let glyph = match edge {
+                Edge::Bottom => g::UP,
+                Edge::Top => g::DOWN,
+                Edge::Left => g::RIGHT,
+                Edge::Right => g::LEFT,
+            };
+            p.icon(glyph, r, 12.0, c.text)
+        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

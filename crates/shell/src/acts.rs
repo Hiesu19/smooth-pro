@@ -50,7 +50,7 @@ impl App {
                 let Some(screen) = self.screen(at.monitor) else { return };
                 let row: Vec<_> = screen.bar.iter().map(|(i, s)| (*i, s.rect)).collect();
                 let cfg = &self.st.cfg;
-                if let Some(target) = smooth_core::layout::balance_target(&row, cfg.bar.spacing as f32, self.st.tray_right(at.monitor)) {
+                if let Some(target) = smooth_core::layout::balance_target(&row, cfg.bar.spacing as f32, self.st.tray_right(at.monitor), self.st.edge(at.monitor).vertical()) {
                     let pinned = self.st.tray_right(at.monitor);
                     let alignment = self.st.alignment(at.monitor);
                     self.set(|c| c.move_tile_on(Island::Apps, target, pinned, alignment));
@@ -59,7 +59,7 @@ impl App {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
+                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, at.monitor, p) != Some(i))) {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
@@ -74,7 +74,7 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some()
+                    let from = (grows_from(&self.st, at.monitor, &w).is_none() && panel_owner(&w).is_some()
                         || matches!(w, What::Overflow | What::Keyboard | What::Calendar | What::Widget(smooth_core::config::Island::Apps)))
                     .then_some(at.from);
                     self.open(w, Some(at.monitor), from)

@@ -15,6 +15,7 @@ impl What {
     pub fn scope(&self) -> Scope {
         match self {
             Self::Island(i) => Scope::Tile(*i),
+            Self::Alert => Scope::Tile(smooth_core::config::Island::Pill),
             Self::Home => Scope::Home,
             Self::Start => Scope::Start,
             Self::Settings(_) => Scope::Settings,

@@ -121,29 +121,46 @@ fn diagram(ui: &mut Ui, mut r: Rect, st: &State, screen: &Monitor, choice: &Choi
     ui.p.fill(rail, if square { 2.0 } else { 10.0 }, fill);
     rail = rail.inset(4.0, 0.0);
     let k = rail.w / ctx.w;
-    for (i, tile) in &layout.places {
-        let (y, h) = if ctx.wrapped == 0 {
-            (rail.cy(), 15.0)
-        } else {
-            let above = ctx.second_row(*i) == (st.edge(ctx.monitor) == Edge::Bottom);
-            (rail.cy() + if above { -8.0 } else { 8.0 }, 10.0)
-        };
-        let p = rect(rail.x + tile.x * k, y - h * 0.5, (tile.w * k - 1.0).max(1.4), h);
-        let folded = layout.folded.contains(i);
-        let color = if *i == Island::Apps {
-            accent
-        } else if folded {
-            legible(ui.c.warn)
-        } else {
-            ink.alpha(0.42)
-        };
-        ui.p.fill(p, if square { 1.0 } else { 4.0 }, color);
-        if *i == Island::Apps {
-            let slot = st.cfg.bar.app_slot() * k;
-            let first = p.x + (st.cfg.bar.geometry.padding as f32 + st.cfg.bar.start_slot()) * k;
-            for index in 0..ctx.apps {
-                let x = first + slot * (index as f32 + 0.5);
-                ui.p.circle(x, p.cy(), (slot * 0.29).min(2.5), fill);
+    if st.edge(ctx.monitor).vertical() {
+        let kx = rail.h / ctx.h;
+        let col_x = if st.edge(ctx.monitor) == Edge::Left { rail.x } else { rail.right() - 10.0 };
+        for (i, tile) in &layout.places {
+            let p = rect(col_x, rail.y + tile.y * kx, 10.0, (tile.h * kx - 1.0).max(1.4));
+            let folded = layout.folded.contains(i);
+            let color = if *i == Island::Apps {
+                accent
+            } else if folded {
+                legible(ui.c.warn)
+            } else {
+                ink.alpha(0.42)
+            };
+            ui.p.fill(p, if square { 1.0 } else { 4.0 }, color);
+        }
+    } else {
+        for (i, tile) in &layout.places {
+            let (y, h) = if ctx.wrapped == 0 {
+                (rail.cy(), 15.0)
+            } else {
+                let above = ctx.second_row(*i) == (st.edge(ctx.monitor) == Edge::Bottom);
+                (rail.cy() + if above { -8.0 } else { 8.0 }, 10.0)
+            };
+            let p = rect(rail.x + tile.x * k, y - h * 0.5, (tile.w * k - 1.0).max(1.4), h);
+            let folded = layout.folded.contains(i);
+            let color = if *i == Island::Apps {
+                accent
+            } else if folded {
+                legible(ui.c.warn)
+            } else {
+                ink.alpha(0.42)
+            };
+            ui.p.fill(p, if square { 1.0 } else { 4.0 }, color);
+            if *i == Island::Apps {
+                let slot = st.cfg.bar.app_slot() * k;
+                let first = p.x + (st.cfg.bar.geometry.padding as f32 + st.cfg.bar.start_slot()) * k;
+                for index in 0..ctx.apps {
+                    let x = first + slot * (index as f32 + 0.5);
+                    ui.p.circle(x, p.cy(), (slot * 0.29).min(2.5), fill);
+                }
             }
         }
     }

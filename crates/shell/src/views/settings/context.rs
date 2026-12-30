@@ -142,7 +142,13 @@ fn screens(l: &mut List) {
     l.pick(
         tr("Place on the screen"),
         "",
-        &[(tr("Auto"), cfg.edge.is_none(), edge(None)), (tr("Top"), cfg.edge == Some(Edge::Top), edge(Some(Edge::Top))), (tr("Bottom"), cfg.edge == Some(Edge::Bottom), edge(Some(Edge::Bottom)))],
+        &[
+            (tr("Auto"), cfg.edge.is_none(), edge(None)),
+            (tr("Bottom"), cfg.edge == Some(Edge::Bottom), edge(Some(Edge::Bottom))),
+            (tr("Top"), cfg.edge == Some(Edge::Top), edge(Some(Edge::Top))),
+            (tr("Left"), cfg.edge == Some(Edge::Left), edge(Some(Edge::Left))),
+            (tr("Right"), cfg.edge == Some(Edge::Right), edge(Some(Edge::Right))),
+        ],
     );
     let size = |v| change(Rc::new(move |d| d.size = v));
     l.pick(

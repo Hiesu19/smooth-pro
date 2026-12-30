@@ -331,6 +331,7 @@ pub(super) fn move_tile(item: Island, target: Island) -> Act {
 
 fn order_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
+    let vertical = cfg.bar.edge.vertical();
     let pinned = cfg.tray.align_right;
     let mut order = cfg.bar.arranged(pinned);
     cfg.bar.sort_by_anchor(&mut order, cfg.bar.alignment, pinned);
@@ -340,7 +341,7 @@ fn order_rows(l: &mut List) {
         let reset = tr("Reset order");
         let w = l.ui.p.measure(reset, 13.0, 600) + 28.0;
         l.ui.button(head.cut_right(w).center(w, 30.0), None, reset, Kind::Normal, Act::Set(Rc::new(|c| c.bar.reset_order())));
-        l.ui.text(tr("Order from left to right"), head, 13.0, 600, l.ui.c.text);
+        l.ui.text(if vertical { tr("Order from top to bottom") } else { tr("Order from left to right") }, head, 13.0, 600, l.ui.c.text);
     }
     let selected = l.ui.st.arranging;
     let hint;
@@ -397,7 +398,9 @@ fn order_rows(l: &mut List) {
             let up = q.cut_right(38.0).center(32.0, 32.0);
             let before = (0..index).rev().find(|&k| !cfg.bar.locked(order[k]));
             let after = (index + 1..movable).find(|&k| !cfg.bar.locked(order[k]));
-            for (r, glyph, next, title) in [(up, g::UP, before, tr("Move left")), (down, g::DOWN, after, tr("Move right"))] {
+            for (r, glyph, next, title) in
+                [(up, g::UP, before, if vertical { tr("Move up") } else { tr("Move left") }), (down, g::DOWN, after, if vertical { tr("Move down") } else { tr("Move right") })]
+            {
                 if let Some(to) = next {
                     let s = ui.icon_button(r, glyph, &format!("{name} · {title}"), move_tile(i, order[to]));
                     s.tip = Some(title.into());
@@ -406,7 +409,19 @@ fn order_rows(l: &mut List) {
                 }
             }
         } else {
-            ui.right(if cfg.bar.locked(i) { tr("Locked") } else { tr("Right edge") }, q.cut_right(110.0), 12.0, 400, c.faint);
+            ui.right(
+                if cfg.bar.locked(i) {
+                    tr("Locked")
+                } else if vertical {
+                    tr("Bottom edge")
+                } else {
+                    tr("Right edge")
+                },
+                q.cut_right(110.0),
+                12.0,
+                400,
+                c.faint,
+            );
             if index >= movable {
                 ui.p.icon(g::PIN, toggle, 14.0, c.dim);
             }
@@ -475,19 +490,21 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Bar => {
+            let vertical = cfg.bar.edge.vertical();
             geometry::preview(l);
             l.section(tr("Position"));
-            l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
-            l.pick(tr("Taskbar alignment"), "", picks!(cfg.bar.alignment, bar.alignment; tr("Left") => Alignment::Left, tr("Center") => Alignment::Center, tr("Right") => Alignment::Right));
+            l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
+            let (start_label, end_label) = if vertical { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
+            l.pick(tr("Taskbar alignment"), "", picks!(cfg.bar.alignment, bar.alignment; start_label => Alignment::Left, tr("Center") => Alignment::Center, end_label => Alignment::Right));
             if cfg.bar.geometry.shape == BarShape::Islands {
-                let vertical = |v| Rc::new(move |c: &mut Config| c.bar.geometry.vertical = v) as Change;
+                let cross = |v| Rc::new(move |c: &mut Config| c.bar.geometry.vertical = v) as Change;
                 l.pick(
-                    tr("Vertical alignment"),
-                    tr("Align tiles within the taskbar row"),
+                    if vertical { tr("Horizontal alignment") } else { tr("Vertical alignment") },
+                    if vertical { tr("Align tiles within the taskbar column") } else { tr("Align tiles within the taskbar row") },
                     &[
-                        (tr("Top"), cfg.bar.geometry.vertical == Vertical::Top, vertical(Vertical::Top)),
-                        (tr("Center"), cfg.bar.geometry.vertical == Vertical::Center, vertical(Vertical::Center)),
-                        (tr("Bottom"), cfg.bar.geometry.vertical == Vertical::Bottom, vertical(Vertical::Bottom)),
+                        (if vertical { tr("Left") } else { tr("Top") }, cfg.bar.geometry.vertical == Vertical::Top, cross(Vertical::Top)),
+                        (tr("Center"), cfg.bar.geometry.vertical == Vertical::Center, cross(Vertical::Center)),
+                        (if vertical { tr("Right") } else { tr("Bottom") }, cfg.bar.geometry.vertical == Vertical::Bottom, cross(Vertical::Bottom)),
                     ],
                 );
             }
@@ -500,9 +517,15 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Home position"));
             widget::anchor(l, Island::Pill);
-            l.pick(tr("System tray"), "", picks!(cfg.tray.align_right, tray.align_right; tr("With taskbar") => false, tr("Right edge") => true));
+            l.pick(tr("System tray"), "", picks!(cfg.tray.align_right, tray.align_right; tr("With taskbar") => false, if vertical { tr("Bottom edge") } else { tr("Right edge") } => true));
             l.adjust(tr("Edge margin"), tr("Distance from the screen edge"), cfg.bar.geometry.margin.into(), Control::Margin, " px");
-            l.adjust(tr("Horizontal offset"), tr("Shift the taskbar left or right"), cfg.bar.geometry.offset.into(), Control::Shift, " px");
+            l.adjust(
+                if vertical { tr("Vertical offset") } else { tr("Horizontal offset") },
+                if vertical { tr("Shift the taskbar up or down") } else { tr("Shift the taskbar left or right") },
+                cfg.bar.geometry.offset.into(),
+                Control::Shift,
+                " px",
+            );
             l.button(tr("Group Chrome windows"), tr("One icon per app, profile or window"), tr("Configure"), Act::Open(What::Settings(Page::Apps)));
             let home_tile = &cfg.bar.home_tile;
             l.section(tr("Home"));

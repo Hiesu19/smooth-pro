@@ -15,7 +15,15 @@ macro_rules! choice {
     };
 }
 
-choice!(Edge { Bottom, Top });
+choice!(Edge { Bottom, Top, Left, Right });
+impl Edge {
+    pub fn vertical(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+    pub fn horizontal(self) -> bool {
+        !self.vertical()
+    }
+}
 choice!(Alignment { Center, Left, Right });
 choice!(BarShape { Islands, Joined, Divided });
 choice!(Priority { Normal, Keep, Fold, Overflow });
@@ -316,6 +324,7 @@ pub struct Geometry {
     pub square_corners: bool,
     pub wrap_widgets: bool,
     pub height: u8,
+    pub vertical_width: u8,
     pub margin: u8,
     pub padding: u8,
     pub icon_gap: u8,
@@ -339,6 +348,7 @@ impl Default for Geometry {
             square_corners: false,
             wrap_widgets: false,
             height: 40,
+            vertical_width: 56,
             margin: 8,
             padding: 5,
             icon_gap: 14,
@@ -375,6 +385,7 @@ impl Geometry {
 
     pub fn repair(&mut self) {
         self.height = self.height.clamp(32, 72);
+        self.vertical_width = self.vertical_width.clamp(48, 120);
         self.margin = self.margin.min(40);
         self.padding = self.padding.min(24);
         self.icon_gap = self.icon_gap.clamp(2, 32);
@@ -605,6 +616,23 @@ impl Bar {
 
     pub fn height(&self) -> f32 {
         (self.geometry.height as f32).max(self.icon_size + 8.0).max(self.geometry.start_size as f32 + 6.0)
+    }
+    pub fn vertical_width(&self) -> f32 {
+        (self.geometry.vertical_width as f32).max(self.icon_size + 12.0).max(self.geometry.start_size as f32 + 10.0)
+    }
+    pub fn thickness(&self, edge: Edge) -> f32 {
+        if edge.vertical() {
+            self.vertical_width()
+        } else {
+            self.height()
+        }
+    }
+    pub fn home_thickness(&self, edge: Edge) -> f32 {
+        if edge.vertical() {
+            self.vertical_width()
+        } else {
+            self.home_height()
+        }
     }
     pub fn home_height(&self) -> f32 {
         self.height() + if self.geometry.shape == BarShape::Islands { 6.0 } else { 0.0 }
@@ -1896,5 +1924,41 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+
+    #[test]
+    fn left_and_right_edges_and_vertical_width_round_trip() {
+        let mut c = Config::default();
+        assert_eq!(c.bar.geometry.vertical_width, 56);
+        assert!(Edge::Left.vertical() && Edge::Right.vertical());
+        assert!(Edge::Top.horizontal() && Edge::Bottom.horizontal());
+        c.bar.geometry.height = 42;
+        for edge in [Edge::Left, Edge::Right] {
+            c.bar.edge = edge;
+            c.bar.geometry.vertical_width = 72;
+            c.context.screens.entry("side".into()).or_default().edge = Some(edge);
+            c.repair();
+            let parsed = Config::parse(&toml::to_string_pretty(&c).unwrap());
+            assert_eq!(parsed.bar.edge, edge);
+            assert_eq!(parsed.bar.geometry.height, 42);
+            assert_eq!(parsed.bar.geometry.vertical_width, 72);
+            assert_eq!(parsed.context.screens["side"].edge, Some(edge));
+            let preset = crate::preset::Preset::capture(&parsed);
+            let mut target = Config::default();
+            preset.apply(&mut target, crate::preset::Parts::ALL);
+            assert_eq!(target.bar.edge, edge);
+            assert_eq!(target.bar.geometry.vertical_width, 72);
+        }
+        let clamped_low = Config::parse("[bar.geometry]\nvertical_width = 10");
+        let clamped_high = Config::parse("[bar.geometry]\nvertical_width = 240");
+        assert_eq!(clamped_low.bar.geometry.vertical_width, 48);
+        assert_eq!(clamped_high.bar.geometry.vertical_width, 120);
+        let mut bar = Bar::default();
+        bar.geometry.vertical_width = 48;
+        bar.icon_size = 32.0;
+        bar.geometry.start_size = 40;
+        assert_eq!(bar.vertical_width(), 50.0);
+        assert_eq!(bar.thickness(Edge::Left), 50.0);
+        assert_eq!(bar.thickness(Edge::Bottom), bar.height());
     }
 }

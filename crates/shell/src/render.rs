@@ -106,6 +106,9 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("cluster") {
             st.cfg.bar.resource_cluster = true;
         }
+        if has("media") {
+            st.cfg.bar.toggle_widget(Island::Media);
+        }
         if let Some(style) = val("ai") {
             st.cfg.ai.layout = match style {
                 "rings" => LimitLayout::Rings,
@@ -145,8 +148,32 @@ pub fn run(args: &[String]) -> Result<()> {
             _ => Alignment::Center,
         };
         st.cfg.bar.center_apps = val("align") == Some("apps");
+        st.cfg.bar.edge = match val("edge") {
+            Some("top") => smooth_core::config::Edge::Top,
+            Some("left") => smooth_core::config::Edge::Left,
+            Some("right") => smooth_core::config::Edge::Right,
+            _ => st.cfg.bar.edge,
+        };
+        if let Some(w) = val("width").and_then(|s| s.parse::<u8>().ok()) {
+            st.cfg.bar.geometry.vertical_width = w.clamp(48, 120);
+        }
         st.cfg.tray.align_right = has("pinned");
         st.cfg.bar.compact_widgets = has("compact");
+        if let Some(alert) = val("alert") {
+            let soon = Instant::now() + Duration::from_secs(60);
+            match alert {
+                "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
+                "volume" => st.volume_until = Some(soon),
+                "shot" => {
+                    copy(&mut st);
+                    st.toast = None;
+                }
+                "code" => {
+                    st.code = Some(Code { digits: "482913".into(), from: "GitHub".into(), copied: false, until: soon });
+                }
+                _ => {}
+            }
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "switcher" && has("hover") {
             st.switch_hover = st.switch.get(st.selected).copied();
@@ -563,7 +590,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&st,ctx.monitor,&what, r.h), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&st, ctx.monitor, &what, r.w.min(r.h)), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
@@ -600,7 +627,7 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, w: &What) {
-    let radius = views::radius(st, 1, w, r.h);
+    let radius = views::radius(st, 1, w, r.w.min(r.h));
     let pal = st.palette(w, 1);
     let f = st.finish(w.scope(), 1);
     let shadow = f.shadow.unwrap_or(if pal.dark { 100 } else { 55 }) as f32 / 100.0;
@@ -625,8 +652,15 @@ fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, expanded: bool
             p.stroke(r, q, 2.0, st.pal.accent);
         }
         for s in &mut out.sprites {
-            if let Drawn::Chevron(up) = &mut s.draw {
-                *up ^= expanded;
+            if let Drawn::Chevron(edge) = &mut s.draw {
+                if expanded {
+                    *edge = match *edge {
+                        smooth_core::config::Edge::Bottom => smooth_core::config::Edge::Top,
+                        smooth_core::config::Edge::Top => smooth_core::config::Edge::Bottom,
+                        smooth_core::config::Edge::Left => smooth_core::config::Edge::Right,
+                        smooth_core::config::Edge::Right => smooth_core::config::Edge::Left,
+                    };
+                }
             }
             draw_sprite(p, &st.palette(w, ctx.monitor), &s.draw, s.r);
         }
@@ -666,6 +700,8 @@ fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, expanded: bool
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { wrapped: 0, extra: 0, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let edge = st.edge(ctx.monitor);
+    let vertical = edge.vertical();
     let opened = matches!(list, [What::Island(Island::Tray), What::Overflow]);
     let (w, h) = match list.first() {
         _ if opened => {
@@ -690,6 +726,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             })?;
             return Ok((w, h, bgra));
         }
+        None if vertical => {
+            let strip = layout::strip(st, ctx) + if st.transient_pill().is_some() { 420.0 } else { 80.0 };
+            (strip.min(ctx.w), ctx.h)
+        }
         None => (1920.0, 130.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -705,22 +745,36 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         match list.first() {
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
+                let dx = if edge == smooth_core::config::Edge::Right { w - ctx.w } else { 0.0 };
+                let dy = if vertical { 0.0 } else { h - ctx.h };
                 let joined = st.cfg.bar.geometry.shape != smooth_core::config::BarShape::Islands;
                 if joined && !all.is_empty() {
                     let (r, lines) = layout::rail(st, ctx, &all);
-                    let r = r.offset(0.0, h - ctx.h);
+                    let r = r.offset(dx, dy);
                     glass(p, st, r, &What::Island(Island::Apps));
-                    for x in lines {
-                        p.fill(rect(x, r.y + 8.0, 1.0, r.h - 16.0), 0.0, st.pal.text.alpha(0.22));
+                    for pos in lines {
+                        if vertical {
+                            p.fill(rect(r.x + 8.0, pos + dy, r.w - 16.0, 1.0), 0.0, st.pal.text.alpha(0.22));
+                        } else {
+                            p.fill(rect(pos + dx, r.y + 8.0, 1.0, r.h - 16.0), 0.0, st.pal.text.alpha(0.22));
+                        }
                     }
                 }
-                for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
-                    let what = What::Island(i);
-                    if !joined || st.cfg.look.surfaces.tiles.contains_key(&i) {
+                for (i, r) in &all {
+                    let r = r.offset(dx, dy);
+                    let what = What::Island(*i);
+                    if !joined || st.cfg.look.surfaces.tiles.contains_key(i) {
                         glass(p, st, r, &what);
                     }
                     view(p, st, ctx, &what, r, false);
+                }
+                if vertical && st.transient_pill().is_some() {
+                    let fallback = rect(0.0, ctx.h / 2.0, 0.0, 0.0);
+                    let anchor = all.iter().find(|(i, _)| *i == Island::Pill).map_or(fallback, |(_, r)| *r);
+                    let size = views::bar::alert_size(st, sh, ctx);
+                    let r = layout::popover(st, ctx, anchor, size).offset(dx, dy);
+                    glass(p, st, r, &What::Alert);
+                    view(p, st, ctx, &What::Alert, r, false);
                 }
             }
             Some(x) => {

@@ -75,6 +75,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) | What::Widget(i) | What::ResourceDetail(i) => settings::island_name(*i).into(),
+        What::Alert => tr("Notifications").into(),
     }
 }
 
@@ -82,7 +83,7 @@ pub fn topics(st: &State, w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
-        What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
+        What::Island(I::Pill) | What::Alert => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
         What::Overflow => TRAY | ICONS,
         What::Keyboard => KEYBOARD,
         What::Calendar => CLOCK | AGENDA | LISTS | NOTES | ICONS | EDIT | VIEW | TIMER,
@@ -157,8 +158,8 @@ pub fn change(old: &Key, new: &Key) -> Change {
 pub fn key(st: &State, w: &What) -> Key {
     use smooth_core::config::Island as I;
     let (shell, content) = match w {
-        What::Island(I::Pill) => (
-            match st.pill() {
+        What::Island(I::Pill) | What::Alert => (
+            match if matches!(w, What::Alert) { st.transient_pill().unwrap_or(Pill::Idle) } else { st.pill() } {
                 Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
@@ -187,6 +188,7 @@ pub fn key(st: &State, w: &What) -> Key {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
+        What::Alert => bar::alert_size(st, sh, ctx),
         What::Overflow => tray::size(st, ctx),
         What::Keyboard => system_tray::keyboard_size(st, ctx),
         What::Calendar => calendar::size(st, ctx),
@@ -225,12 +227,12 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 }
 
 /// Corner radius of the glass.
-pub fn radius(st: &State, monitor: isize, w: &What, h: f32) -> f32 {
+pub fn radius(st: &State, monitor: isize, w: &What, short_side: f32) -> f32 {
     if let Some(r) = st.finish(w.scope(), monitor).radius {
-        return (r as f32).min(h / 2.0);
+        return (r as f32).min(short_side / 2.0);
     }
     match w {
-        What::Island(_) => (h / 2.0).min(24.0),
+        What::Island(_) | What::Alert => (short_side / 2.0).min(24.0),
         What::Overflow => 16.0,
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
@@ -244,6 +246,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     ui.c = ui.st.palette(w, ui.ctx.monitor);
     match w {
         What::Island(i) => bar::draw(ui, *i),
+        What::Alert => bar::draw_alert(ui),
         What::Overflow => tray::draw(ui),
         What::Keyboard => system_tray::keyboard(ui),
         What::Calendar => calendar::draw(ui),

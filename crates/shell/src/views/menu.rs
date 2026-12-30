@@ -284,11 +284,12 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                         let pinned = st.tray_right(monitor);
                         let alignment = st.alignment(monitor);
                         let shift = |target| Act::Set(Rc::new(move |c| c.move_tile_on(item, target, pinned, alignment)));
+                        let vertical = st.edge(monitor).vertical();
                         if let Some(&(target, _)) = row[..index].iter().rev().find(|(tile, _)| !st.cfg.bar.locked(*tile)) {
-                            v.push(i(g::LEFT, tr("Move left"), shift(target)));
+                            v.push(i(if vertical { g::UP } else { g::LEFT }, if vertical { tr("Move up") } else { tr("Move left") }, shift(target)));
                         }
                         if let Some(&(target, _)) = row[index + 1..].iter().find(|(tile, _)| !st.cfg.bar.locked(*tile)) {
-                            v.push(i(g::RIGHT, tr("Move right"), shift(target)));
+                            v.push(i(if vertical { g::DOWN } else { g::RIGHT }, if vertical { tr("Move down") } else { tr("Move right") }, shift(target)));
                         }
                     }
                     if !item.fixed() {
