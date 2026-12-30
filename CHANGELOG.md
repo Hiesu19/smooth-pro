@@ -4,7 +4,7 @@
 
 ### English
 
-**[Download Smooth Pro 1.2.2 byHiesu (x64 EXE)](https://github.com/Hiesu19/smooth-pro/releases/tag/v1.2.2-byHiesu)**
+**[Download Smooth Pro 1.2.2 byHiesu for Windows 10 and 11 x64 (MSI)](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.2-byHiesu/Smooth-Pro-1.2.2-byHiesu-x64.msi)** · [Standalone EXE](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.2-byHiesu/Smooth-Pro-1.2.2-byHiesu-x64.exe)
 
 Includes all upstream Smooth Pro 1.2.2 fixes from `100dayvibecoding/smooth-pro` alongside the `byHiesu` vertical taskbar and Alt+Tab preview improvements.
 
@@ -19,7 +19,7 @@ Includes all upstream Smooth Pro 1.2.2 fixes from `100dayvibecoding/smooth-pro` 
 
 ### Tiếng Việt
 
-**[Tải Smooth Pro 1.2.2 byHiesu (x64 EXE)](https://github.com/Hiesu19/smooth-pro/releases/tag/v1.2.2-byHiesu)**
+**[Tải bộ cài Smooth Pro 1.2.2 byHiesu cho Windows 10 và 11 x64 (MSI)](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.2-byHiesu/Smooth-Pro-1.2.2-byHiesu-x64.msi)** · [Bản chạy trực tiếp EXE](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.2-byHiesu/Smooth-Pro-1.2.2-byHiesu-x64.exe)
 
 Gộp đầy đủ các bản sửa lỗi Smooth Pro 1.2.2 từ repo gốc `100dayvibecoding/smooth-pro` cùng các nâng cấp taskbar dọc và xem trước Alt+Tab của `byHiesu`.
 

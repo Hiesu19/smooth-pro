@@ -78,4 +78,9 @@ jobs:
             assets+=("$sig")
           fi
           title="Smooth Pro ${VERSION}${SUFFIX:+ ${SUFFIX#-}}"
-          gh release create "$TAG" "${assets[@]}" --verify-tag --title "$title" --notes-file notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "$title" --notes-file notes.md
+          fi
