@@ -853,8 +853,8 @@ fn rows(l: &mut List, p: Page) {
         Page::Diagnostics => diagnostics::rows(l),
         Page::Updates => updates::rows(l),
         Page::About => {
-            l.section(smooth_core::APP);
-            let title = format!("{} {}", tr("Version"), Version::own());
+            l.section(&format!("{} byHiesu", smooth_core::APP));
+            let title = format!("{} {} byHiesu", tr("Version"), Version::own());
             let detail = st.update.newer().map_or_else(|| tr("Stable releases").into(), |r| tr("Smooth Pro {} is available").replace("{}", &r.version.to_string()));
             l.button(&title, &detail, tr("Updates"), Act::Open(What::Settings(Page::Updates)));
             if cfg!(feature = "msi") {
