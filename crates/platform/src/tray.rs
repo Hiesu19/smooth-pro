@@ -5,8 +5,10 @@ mod native;
 use crate::image::{self, Pixels};
 use crate::util::{hwnd, id, text};
 use crate::Post;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::Arc;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -63,6 +65,8 @@ fn pin_key(r: &Request, by_guid: bool) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Icons(Vec<Icon>),
+    /// The small pictures programs put on their taskbar buttons, such as unread dots or numbers.
+    Badges(Badges),
     /// An old-style balloon: icon owner, title, text.
     Balloon {
         hwnd: isize,
@@ -70,6 +74,9 @@ pub enum Event {
         body: String,
     },
 }
+
+/// Overlay icons by window handle.
+pub type Badges = HashMap<isize, Arc<Pixels>>;
 
 /// One request to add, change or remove an icon, as it travels between processes.
 #[derive(Debug, PartialEq)]
@@ -169,9 +176,22 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
     }
 }
 
+/// Keep the badge of a window, or take it away. Says whether anything changed.
+fn put_badge(all: &mut Badges, window: isize, image: Option<Pixels>) -> bool {
+    match image {
+        Some(p) if all.get(&window).is_some_and(|old| **old == p) => false,
+        Some(p) => {
+            all.insert(window, p.into());
+            true
+        }
+        None => all.remove(&window).is_some(),
+    }
+}
+
 struct Host {
     explorer: Option<HWND>,
     icons: Vec<Icon>,
+    badges: Badges,
     native: native::Snapshot,
     scan: Option<std::sync::mpsc::Receiver<Result<native::Snapshot>>>,
     last_scan: Option<std::time::Instant>,
@@ -211,6 +231,9 @@ fn explorer() -> Option<HWND> {
 }
 fn forward(m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let Some(h) = explorer() else { return LRESULT(0) };
+    pass(h, m, w, l)
+}
+fn pass(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let mut out = 0usize;
     unsafe {
         SendMessageTimeoutW(h, m, w, l, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 1500, Some(&mut out));
@@ -219,21 +242,99 @@ fn forward(m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
 }
 
 /// Programs look on the first taskbar for the window that keeps the list of tasks. Without it `ITaskbarList` refuses to
-/// work at all, which some programs do not survive. Explorer still has one, and a new one whenever it starts again.
-unsafe fn lend_tasks(h: HWND, taskbar: Option<HWND>) {
-    const NAME: PCWSTR = w!("TaskbandHWND");
+/// work at all, which some programs do not survive.
+const TASKS: PCWSTR = w!("TaskbandHWND");
+/// Where Explorer's own task list is noted on its taskbar while ours stands in for it.
+const REAL: PCWSTR = w!("Smooth.Tasks");
+/// The class of our proxy window, and the window itself.
+const OURS: &str = "SmoothTasks";
+static LIST: AtomicIsize = AtomicIsize::new(0);
+/// `ITaskbarList3::SetOverlayIcon`: a window and its icon. Like the tray icons themselves, undocumented.
+const OVERLAY: u32 = WM_USER + 79;
+
+/// A task list window that exists and is not ours (nor left over from a previous copy).
+unsafe fn foreign(h: HANDLE) -> Option<HWND> {
+    let h = HWND(h.0);
+    (unsafe { IsWindow(Some(h)) }.as_bool() && crate::wins::class(h) != OURS).then_some(h)
+}
+unsafe fn noted(bar: HWND) -> Option<HWND> {
+    unsafe { foreign(GetPropW(bar, REAL)) }
+}
+/// Explorer's own task list window. It gets a new one whenever Explorer restarts.
+fn real_tasks() -> Option<HWND> {
+    thread_local!(static KNOWN: Cell<isize> = const { Cell::new(0) });
+    let known = hwnd(KNOWN.get());
     unsafe {
-        let real = taskbar.map(|e| GetPropW(e, NAME)).unwrap_or_default();
-        if real == GetPropW(h, NAME) {
+        if IsWindow(Some(known)).as_bool() {
+            return Some(known);
+        }
+        let bar = explorer()?;
+        let real = noted(bar).or_else(|| foreign(GetPropW(bar, TASKS)))?;
+        KNOWN.set(id(real));
+        Some(real)
+    }
+}
+/// Explorer can lift its taskbar ahead of ours, making it the first window programs find.
+/// Name our proxy there as well, noting the real window beside it so it can always be restored.
+unsafe fn stand_in(ours: isize) {
+    unsafe {
+        let Some(bar) = explorer().filter(|_| ours != 0) else { return };
+        let now = GetPropW(bar, TASKS);
+        if now.0 as isize == ours {
             return;
         }
-        let _ = if real.is_invalid() { RemovePropW(h, NAME).map(|_| ()) } else { SetPropW(h, NAME, Some(real)) };
+        if let Some(real) = foreign(now) {
+            let _ = SetPropW(bar, REAL, Some(HANDLE(real.0)));
+        }
+        if noted(bar).is_some() {
+            let _ = SetPropW(bar, TASKS, Some(HANDLE(ours as _)));
+        }
     }
+}
+/// Give Explorer its own list of tasks back. Safe to call at any time, from any process.
+pub fn return_tasks() {
+    unsafe {
+        let Some(bar) = explorer() else { return };
+        if let Some(real) = noted(bar).filter(|_| foreign(GetPropW(bar, TASKS)).is_none()) {
+            let _ = SetPropW(bar, TASKS, Some(HANDLE(real.0)));
+        }
+        let _ = RemovePropW(bar, REAL);
+    }
+}
+
+/// Stands in for Explorer's task list: records overlay icon badges and passes every message on.
+unsafe extern "system" fn tasks_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if m < WM_USER {
+        return unsafe { DefWindowProcW(h, m, w, l) };
+    }
+    if m == OVERLAY {
+        // The caller may destroy its HICON as soon as SendMessage returns.
+        let image = if l.0 != 0 && badges_wanted() { image::from_hicon(HICON(l.0 as _)) } else { None };
+        badges(|all| put_badge(all, w.0 as isize, image));
+    }
+    real_tasks().map_or(LRESULT(0), |real| pass(real, m, w, l))
+}
+/// Update the badge map and notify the shell if anything changed.
+fn badges(change: impl FnOnce(&mut Badges) -> bool) {
+    let news = HOST.with_borrow_mut(|host| {
+        let host = host.as_mut()?;
+        change(&mut host.badges).then(|| (host.post.clone(), host.badges.clone()))
+    });
+    if let Some((post, all)) = news {
+        post(Event::Badges(all));
+    }
+}
+/// "Show badges on taskbar apps" in Windows settings.
+pub(crate) fn badges_wanted() -> bool {
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+    crate::util::reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarBadges") != Some(0)
 }
 
 fn request_icons() {
     unsafe {
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        // Also ask running apps (e.g. Zalo, Discord, Teams) to re-send their taskbar overlay icons.
+        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarButtonCreated")), WPARAM(0), LPARAM(0));
     }
 }
 
@@ -310,7 +411,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_TIMER => {
                 let taskbar = explorer();
-                lend_tasks(h, taskbar);
+                // A restarted Explorer creates a new task list window.
+                stand_in(LIST.load(Relaxed));
+                badges(|all| {
+                    let n = all.len();
+                    all.retain(|w, _| IsWindow(Some(hwnd(*w))).as_bool());
+                    n != all.len()
+                });
                 // Explorer raises its own window now and then; whoever is in front gets the icons.
                 if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f != h) {
                     let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -346,7 +453,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 LRESULT(0)
             }
             WM_DESTROY => {
-                let _ = RemovePropW(h, w!("TaskbandHWND"));
+                return_tasks();
+                let _ = RemovePropW(h, TASKS);
                 PostQuitMessage(0);
                 LRESULT(0)
             }
@@ -367,13 +475,29 @@ pub fn start(post: Post<Event>) {
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
         let taskbar = explorer();
-        HOST.set(Some(Host { explorer: taskbar, icons: vec![], native: native::Snapshot::default(), scan: None, last_scan: None, post }));
+        HOST.set(Some(Host { explorer: taskbar, icons: vec![], badges: Badges::new(), native: native::Snapshot::default(), scan: None, last_scan: None, post }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
-        // Programs running as administrator are allowed to talk to us, and so are the ones below.
-        let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
-        lend_tasks(h, taskbar);
+        // Allow messages from elevated programs and from Explorer (when we run elevated).
+        let open = |h| {
+            for m in [WM_COPYDATA].into_iter().chain(WM_USER..WM_USER + 1024) {
+                let _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
+            }
+        };
+        open(h);
+        let class = HSTRING::from(OURS);
+        let wc = WNDCLASSW { lpfnWndProc: Some(tasks_proc), hInstance: hi.into(), lpszClassName: PCWSTR(class.as_ptr()), ..Default::default() };
+        RegisterClassW(&wc);
+        let tasks = CreateWindowExW(Default::default(), &class, None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(hi.into()), None).ok();
+        if let Some(t) = tasks {
+            open(t);
+            LIST.store(id(t), Relaxed);
+            stand_in(id(t));
+        }
+        if let Some(t) = tasks.or_else(real_tasks) {
+            let _ = SetPropW(h, TASKS, Some(HANDLE(t.0)));
+        }
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
@@ -382,6 +506,11 @@ pub fn start(post: Post<Event>) {
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
         }
+        if let Some(t) = tasks {
+            LIST.store(0, Relaxed);
+            let _ = DestroyWindow(t);
+        }
+        let _ = UnregisterClassW(&class, Some(hi.into()));
         WINDOW.store(0, Relaxed);
         let _ = UnregisterClassW(w!("Shell_TrayWnd"), Some(hi.into()));
     });
@@ -531,6 +660,16 @@ mod tests {
         go(&mut l, named(DELETE, 67296, 0));
         go(&mut l, named(ADD, 72951, 0));
         assert_eq!(l[0].pin_key, key);
+    }
+    #[test]
+    fn badges_come_change_and_go() {
+        let mut all = Badges::new();
+        let number = |n: u8| Some(Pixels { w: 1, h: 1, bgra: vec![n; 4] });
+        assert!(!put_badge(&mut all, 7, None), "there was none");
+        assert!(put_badge(&mut all, 7, number(1)));
+        assert!(!put_badge(&mut all, 7, number(1)), "the same one again, nothing to draw");
+        assert!(put_badge(&mut all, 7, number(2)) && all[&7].bgra[0] == 2);
+        assert!(put_badge(&mut all, 7, None) && all.is_empty());
     }
     #[test]
     fn rubbish_is_refused() {

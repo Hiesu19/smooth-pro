@@ -1428,7 +1428,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.add(bar.start_slot(), |ui, r| {
         let icon = bar.geometry.start_size as f32;
         let a = if vertical { r.center(r.w - 4.0, (r.h - 2.0).min(42.0)) } else { r.center((r.w - 2.0).min(42.0), r.h - 4.0) };
-        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
+        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, badge: None, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Tools));
         s.pic = Some(START.into());
@@ -1456,16 +1456,20 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let cfg = &st.cfg.bar.buttons;
             let info = st.groups.buttons.get(&t.id);
             let key = st.button_key(&t.id);
-            let badge = info
+            let profile_badge = info
                 .filter(|b| !st.cfg.context.presentation && cfg.badges && !b.badge.is_empty())
                 .map(|b| b.badge.clone())
                 .or_else(|| (cfg.counts && t.windows.len() > 1).then(|| t.windows.len().min(99).to_string()));
+            let app_badge = st.badge(t);
+            if let Some(Badge::Number(n)) = &app_badge {
+                s.detail = n.clone();
+            }
             let draw = if let Some(folder) = folder {
                 let icons = st.folder_on(folder, ctx.monitor).iter().take(4).filter_map(|m| st.icon(&m.id)).collect();
                 Drawn::Folder(icons)
             } else {
                 match ui.st.icon(&t.id) {
-                    Some(b) => match (st.profile_avatar(&t.id), badge) {
+                    Some(b) => match (st.profile_avatar(&t.id), profile_badge) {
                         (Some(avatar), _) => Drawn::Avatar(b, avatar),
                         (None, Some(label)) => {
                             let color = st.cfg.bar.grouping.colors.get(key).and_then(|v| Color::parse(v)).unwrap_or_else(|| {
@@ -1481,7 +1485,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                     None => Drawn::Letter(name),
                 }
             };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
+            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, badge: app_badge, magnify: true });
             if t.windows.is_empty() || cfg.indicator == Indicator::Off {
                 return;
             }
@@ -1524,7 +1528,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                     Edge::Top => rect(r.cx() - len / 2.0, r.y + cfg.indicator_gap as f32, len, thick),
                     Edge::Bottom => rect(r.cx() - len / 2.0, r.bottom() - thick - cfg.indicator_gap as f32, len, thick),
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: dot, draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: dot, draw: Drawn::Dot(col), badge: None, magnify: false });
             }
         });
     }

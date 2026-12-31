@@ -399,6 +399,7 @@ fn tray_time_keeps_seconds_before_the_day_period() {
 fn vertical_date_always_drops_the_year() {
     let mut st = State::new(Default::default(), smooth_platform::util::system_look());
     st.day = smooth_core::date::Date::new(2026, 12, 30);
+    st.now = st.day.at(12 * 60);
     st.cfg.tray.date = DayLabel::Short;
     assert_eq!(vertical_date(&st), "30/12");
     st.cfg.tray.date = DayLabel::Weekday;

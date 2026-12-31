@@ -34,6 +34,7 @@ pub enum Msg {
     Notes(os::notify::Event),
     Unheard(u64),
     Tray(os::tray::Event),
+    Numbers(os::badges::Numbers),
     Windows(os::wins::Change),
     Stats(Sample),
     Copied(Copied),

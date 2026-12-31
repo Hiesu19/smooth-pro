@@ -71,6 +71,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
         (Apps, "Middle click", "bấm chuột giữa"),
         (Apps, "Icon folders", "thư mục gom nhóm icon folder"),
         (Apps, "Names and badges", "alias tên ngắn huy hiệu profile"),
+        (Apps, "Show badges on apps", "badge chấm đỏ dấu đỏ tin nhắn chưa đọc unread zalo discord teams notification"),
         (SystemTray, "Date and time", "đồng hồ lịch giờ giây clock seconds timezone"),
         (SystemTray, "Volume", "âm lượng loa volume"),
         (SystemTray, "Bluetooth batteries", "pin chuột tai nghe bluetooth mouse headset device"),

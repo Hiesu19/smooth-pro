@@ -663,9 +663,14 @@ fn overflow(ui: &mut Ui) {
                 s.drag = Some(id.clone());
                 ui.picture(&IconRef::App(id.clone()), icon);
             }
-            if let Some(t) = st.tasks.iter().find(|t| t.id == id && !t.windows.is_empty()) {
-                let col = if st.alert(t) { ui.c.warn } else { ui.c.accent };
-                ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
+            if let Some(t) = st.tasks_on(ui.ctx.monitor).into_iter().find(|t| t.id == id) {
+                if let Some(b) = st.badge(&t) {
+                    b.draw(ui.p, b.place(icon));
+                }
+                if !t.windows.is_empty() {
+                    let col = if st.alert(&t) { ui.c.warn } else { ui.c.accent };
+                    ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
+                }
             }
         } else if let Act::Open(What::Quick(Quick::Bluetooth)) = act {
             s.alt = Act::Open(What::Settings(Page::SystemTray));

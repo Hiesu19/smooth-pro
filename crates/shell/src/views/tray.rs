@@ -23,7 +23,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
         s.tip = Some(title.into());
         s.detail = icons.overflow.len().to_string();
         s.alt = Act::Open(What::Settings(Page::SystemTray));
-        ui.out.sprites.push(Sprite { key: "overflow".into(), r: r.center(18.0, 18.0), draw: Drawn::Chevron(edge), magnify: false });
+        ui.out.sprites.push(Sprite { key: "overflow".into(), r: r.center(18.0, 18.0), draw: Drawn::Chevron(edge), badge: None, magnify: false });
     };
     if arrow && !st.cfg.tray.arrow_last {
         f.add(32.0, chevron);

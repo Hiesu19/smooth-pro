@@ -300,6 +300,17 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - `SMOOTH_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
 
+## Badges
+
+`ITaskbarList3::SetOverlayIcon` looks for the property `TaskbandHWND` on the first `Shell_TrayWnd` window and sends `WM_USER + 79` (`wParam = HWND`,
+`lParam = HICON`) to Explorer's task list. Smooth Pro places a message-only proxy window (`SmoothTasks`) in `TaskbandHWND` on both its own `Shell_TrayWnd`
+and Explorer's, captures the overlay icon immediately (since callers may destroy the `HICON` right after `SendMessage`), and forwards every message to
+Explorer's real task list. Explorer's original handle is stored in property `Smooth.Tasks` and restored on exit and in `taskbar::restore`. Broadcasting
+`TaskbarButtonCreated` alongside `TaskbarCreated` asks running Electron/Win32 apps (such as Zalo, Discord and Teams) to re-send their current badges.
+
+Store/UWP app badge numbers are read from Windows' notification database (`wpndatabase.db`, `Type = 'badge'`) by `platform/badges.rs`. Both sources respect
+Windows' `TaskbarBadges` setting, Smooth Pro's `bar.badges` setting and Presentation mode.
+
 ## Left out on purpose
 
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.

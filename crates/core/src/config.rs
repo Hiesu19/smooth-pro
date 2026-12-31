@@ -292,6 +292,8 @@ pub struct Bar {
     pub magnify: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
+    /// Show notification badges and overlay icons (unread dots, counts) on app buttons.
+    pub badges: bool,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -1158,6 +1160,7 @@ impl Default for Bar {
             magnify: true,
             middle_click_closes: false,
             labels: true,
+            badges: true,
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
@@ -1972,5 +1975,14 @@ mod tests {
         assert!(parsed.bar.secondary_apps_only);
         let round_trip = Config::parse(&toml::to_string_pretty(&parsed).unwrap());
         assert!(round_trip.bar.secondary_apps_only);
+    }
+
+    #[test]
+    fn bar_badges_defaults_on_and_round_trips() {
+        assert!(Config::default().bar.badges);
+        let parsed = Config::parse("[bar]\nbadges = false");
+        assert!(!parsed.bar.badges);
+        let round_trip = Config::parse(&toml::to_string_pretty(&parsed).unwrap());
+        assert!(!round_trip.bar.badges);
     }
 }

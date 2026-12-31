@@ -1094,3 +1094,5 @@ Secondary screens = Màn hình phụ
 Show Home, widgets and system tray only on the primary screen = Chỉ hiện đầy đủ Home, widget và khay hệ thống trên màn hình chính
 Full taskbar = Đầy đủ
 Secondary screens show only Start and apps. Switch back to Full taskbar above to customize widgets here. = Màn hình phụ đang chỉ hiển thị Start và ứng dụng. Chuyển về Đầy đủ ở trên để tùy chỉnh widget tại đây.
+Show badges on apps = Hiện chấm đỏ và số thông báo trên icon ứng dụng
+Such as the number of unread messages = Ví dụ chấm đỏ hoặc số tin nhắn chưa đọc (Zalo, Discord, Teams...)

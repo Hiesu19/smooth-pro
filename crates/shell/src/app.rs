@@ -23,7 +23,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, badges, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -141,6 +141,8 @@ pub struct Services {
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
+    /// Reads Store/UWP app badge numbers while enabled.
+    pub badges: Option<Sender<notify::Cmd>>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<jobs::StatsRequest>,
     pub clips: Sender<()>,
@@ -284,6 +286,7 @@ impl App {
             media: media::start_with_preference(link.post(Msg::Track), link.post(Msg::Players), st.cfg.home.media_source.clone()),
             net: net::start(link.post(Msg::Net)),
             notes: notify::start(link.post(Msg::Notes)),
+            badges: st.cfg.bar.badges.then(|| badges::start(link.post(Msg::Numbers))),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
@@ -1090,6 +1093,10 @@ impl App {
                 }
             }
             Msg::Tray(e) => self.tray(e),
+            Msg::Numbers(n) => {
+                self.st.numbers = n;
+                self.dirty |= topic::APPS;
+            }
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
@@ -1501,6 +1508,7 @@ impl App {
                 tray::stop();
                 taskbar::give_back(Duration::ZERO);
                 self.tray(tray::Event::Icons(Vec::new()));
+                self.st.badges.clear();
             }
         }
     }
@@ -2316,6 +2324,10 @@ impl App {
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
             }
+            tray::Event::Badges(all) => {
+                self.st.badges = all.into_iter().map(|(w, p)| (w, Bitmap::new(p.w, p.h, p.bgra.clone()))).collect();
+                self.dirty |= topic::APPS;
+            }
             tray::Event::Balloon { hwnd, title, body } => {
                 if !self.st.quiet() {
                     let seconds = u64::from(self.st.cfg.tray.attention_seconds);
@@ -2816,6 +2828,13 @@ impl App {
         if was.bar.pins.is_some() && now.bar.pins.is_none() {
             self.pins_were.clear();
         }
+        if was.bar.badges != now.bar.badges {
+            if let Some(old) = self.to.badges.take() {
+                let _ = old.send(notify::Cmd::Stop);
+            }
+            self.to.badges = now.bar.badges.then(|| badges::start(self.link.post(Msg::Numbers)));
+            self.st.numbers.clear();
+        }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps || was.bar.grouping != now.bar.grouping {
             if was.bar.grouping.order != now.bar.grouping.order && !now.bar.grouping.order.is_empty() {
                 self.st.order.sort_by_key(|k| now.bar.grouping.order.iter().position(|p| p == k).unwrap_or(usize::MAX));
@@ -2897,6 +2916,9 @@ impl App {
         self.screen_time();
         self.save();
         let _ = self.to.notes.send(notify::Cmd::Stop);
+        if let Some(badges) = &self.to.badges {
+            let _ = badges.send(notify::Cmd::Stop);
+        }
         audio::stop_listening();
         keys::stop();
         tray::stop();

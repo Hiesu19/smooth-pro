@@ -44,6 +44,7 @@ pub(super) fn rows(l: &mut List) {
     l.note(tr("Old keeps 0.5.1 grouping. Profile uses the identity of each browser window, even without a pin. Window splits every window."));
     l.toggle(tr("Show profile badges"), "", b.badges, |c| c.bar.buttons.badges ^= true);
     l.toggle(tr("Show window count"), "", b.counts, |c| c.bar.buttons.counts ^= true);
+    l.toggle(tr("Show badges on apps"), tr("Such as the number of unread messages"), cfg.bar.badges, |c| c.bar.badges ^= true);
     l.toggle(tr("Separate other apps by window"), tr("Right-click an icon for an exception"), rules.separate_windows, |c| c.bar.grouping.separate_windows ^= true);
     if !rules.overrides.is_empty() {
         l.button(tr("App exceptions"), "", tr("Reset"), Act::Set(Rc::new(|c| c.bar.grouping.overrides.clear())));

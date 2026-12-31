@@ -1,5 +1,35 @@
 # Changes
 
+## 1.2.3 — App notification badges & Zalo unread dot fix (byHiesu)
+
+### English
+
+**[Download Smooth Pro 1.2.3 byHiesu for Windows 10 and 11 x64 (MSI)](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.3-byHiesu/Smooth-Pro-1.2.3-byHiesu-x64.msi)** · [Standalone EXE](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.3-byHiesu/Smooth-Pro-1.2.3-byHiesu-x64.exe)
+
+Fixes missing red unread dots and notification badges on taskbar app icons (such as Zalo PC, Discord, Microsoft Teams, Slack, Telegram, and Microsoft Store apps). Based on upstream `fursonek/smooth` (#1040), adapted for Smooth Pro's horizontal/vertical taskbar and multi-monitor layout.
+
+- **Overlay icon badges (`ITaskbarList3::SetOverlayIcon`).** Intercept `WM_USER + 79` through a `SmoothTasks` proxy window placed in `TaskbandHWND` on both Smooth Pro's and Explorer's `Shell_TrayWnd`, so Electron and Win32 apps (Zalo, Discord, Teams, etc.) display their unread dot/badge immediately while forwarding all messages to Explorer.
+- **Live re-registration & safe restore.** Broadcast `TaskbarButtonCreated` alongside `TaskbarCreated` so already-running apps re-send their current overlay icon when Smooth Pro starts or Explorer restarts. Explorer's original `TaskbandHWND` is preserved in `Smooth.Tasks` and restored on exit and in `taskbar::restore()`.
+- **Store/UWP app numeric badges.** Read active `Type = 'badge'` entries from Windows' notification database (`wpndatabase.db`), respecting Windows' `TaskbarBadges` setting.
+- **Rendered everywhere.** Badges ride as a child compositor layer on app icons so they scale, magnify, and hop smoothly on Bottom, Top, Left, and Right taskbars, and also appear in the overflow apps panel.
+- **New setting & Presentation mode.** Toggle **Settings → Apps and profiles → Show badges on apps** (enabled by default; searchable by `badge`, `zalo`, `unread`). Badges are automatically hidden in Presentation mode.
+
+> Note: If Zalo (or another app) was already running before upgrading to 1.2.3 and cached Explorer's task list window, restart that app once if its red dot doesn't appear immediately.
+
+### Tiếng Việt
+
+**[Tải bộ cài Smooth Pro 1.2.3 byHiesu cho Windows 10 và 11 x64 (MSI)](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.3-byHiesu/Smooth-Pro-1.2.3-byHiesu-x64.msi)** · [Bản chạy trực tiếp EXE](https://github.com/Hiesu19/smooth-pro/releases/download/v1.2.3-byHiesu/Smooth-Pro-1.2.3-byHiesu-x64.exe)
+
+Sửa lỗi mất chấm đỏ / huy hiệu thông báo chưa đọc trên icon ứng dụng ở taskbar (như Zalo PC, Discord, Microsoft Teams, Slack, Telegram và ứng dụng Microsoft Store). Tham khảo cơ chế từ `fursonek/smooth` (#1040), tích hợp đồng bộ với taskbar ngang/dọc và chế độ nhiều màn hình của Smooth Pro.
+
+- **Bắt overlay icon (`ITaskbarList3::SetOverlayIcon`).** Thêm cửa sổ proxy `SmoothTasks` đặt vào `TaskbandHWND` trên cả `Shell_TrayWnd` của Smooth Pro lẫn Explorer để nhận thông điệp `WM_USER + 79` và chuyển tiếp lại cho Explorer — giúp Zalo, Discord, Teams... hiện chấm đỏ/huy hiệu khi có tin nhắn mới.
+- **Tự đăng ký lại & khôi phục an toàn.** Phát tín hiệu `TaskbarButtonCreated` cùng `TaskbarCreated` để các ứng dụng đang chạy gửi lại huy hiệu hiện có; lưu handle gốc của Explorer vào `Smooth.Tasks` và hoàn trả khi thoát hoặc khi chạy `taskbar::restore()`.
+- **Huy hiệu số của ứng dụng Store/UWP.** Đọc các mục `Type = 'badge'` từ cơ sở dữ liệu thông báo Windows (`wpndatabase.db`) và tuân thủ cài đặt `TaskbarBadges` của Windows.
+- **Hiển thị đồng bộ mọi vị trí.** Vẽ badge như layer con của icon nên tự phóng đại, di chuyển và nảy theo icon trên cả taskbar Ngang (Trên/Dưới) lẫn Dọc (Trái/Phải), đồng thời hiện cả trong bảng app tràn (More apps).
+- **Cài đặt mới & chế độ trình chiếu.** Thêm nút bật/tắt **Cài đặt → Ứng dụng và hồ sơ → Hiện chấm đỏ và số thông báo trên icon ứng dụng** (mặc định bật; tìm được theo từ khóa `zalo`, `chấm đỏ`, `badge`). Tự ẩn khi bật chế độ trình chiếu.
+
+> Lưu ý: Nếu Zalo (hoặc ứng dụng khác) đã mở sẵn trước khi cập nhật lên 1.2.3 và chưa hiện chấm đỏ ngay, hãy tắt và mở lại ứng dụng đó một lần.
+
 ## 1.2.2 — Vertical taskbar (Left/Right), Alt+Tab previews & Home calendar fixes (byHiesu)
 
 ### English

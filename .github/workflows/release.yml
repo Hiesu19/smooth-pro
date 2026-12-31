@@ -8,7 +8,7 @@ on:
         description: "Tag to build and publish"
         type: string
         required: true
-        default: "v1.2.2-byHiesu"
+        default: "v1.2.3-byHiesu"
 
 permissions:
   contents: write
